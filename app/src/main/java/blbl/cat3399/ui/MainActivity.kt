@@ -1140,6 +1140,10 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
         return focusSidebarNavAt(pos)
     }
 
+    override fun requestSelectRootNav(navId: Int): Boolean {
+        return handleSidebarNavClick(navId)
+    }
+
     override fun requestFocusSidebarSelectedNav(): Boolean {
         return focusSidebarSelectedNav()
     }

@@ -41,6 +41,7 @@ internal class TvEmbeddedPlayer(
     private var loadToken: Int = 0
     private var danmakuToken: Int = 0
     private var resumeOnReturn: Boolean = false
+    private var released: Boolean = false
     private var danmakuConfig: DanmakuConfig? = null
 
     /** Real bvid resolved for the current video; used to hand off to the full-screen player. */
@@ -83,6 +84,7 @@ internal class TvEmbeddedPlayer(
         durationSec: Int = 0,
         scope: CoroutineScope,
     ) {
+        if (released) return
         if (aid <= 0L && bvid.isNullOrBlank()) return
         loadJob?.cancel()
         val token = ++loadToken
@@ -195,13 +197,22 @@ internal class TvEmbeddedPlayer(
     }
 
     fun release() {
+        if (released) return
+        released = true
         loadToken++
         danmakuToken++
         loadJob?.cancel()
         loadJob = null
+        // Stop and detach the surface before releasing: releasing a player that is still attached
+        // to a live SurfaceView can block the main thread on some TV chipsets.
+        AppLog.d(TAG, "release: stop")
+        runCatching { engine.exoPlayer.stop() }
+        runCatching { engine.exoPlayer.clearVideoSurface() }
         runCatching { danmakuView.setDanmakus(emptyList()) }
         playerView.player = null
+        AppLog.d(TAG, "release: engine")
         runCatching { engine.release() }
+        AppLog.d(TAG, "release: done")
     }
 
     // ---------------------------------------------------------------- danmaku

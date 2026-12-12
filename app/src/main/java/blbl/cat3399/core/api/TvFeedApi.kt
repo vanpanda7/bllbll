@@ -5,6 +5,7 @@ import blbl.cat3399.core.model.VideoCard
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.prefs.AppPrefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.security.MessageDigest
@@ -40,11 +41,19 @@ object TvFeedApi {
     private const val PAGE_SIZE = 10
     private const val NEWLIST_PAGE_SIZE = 20
     private const val PAGES_PER_REFILL = 2
-    private const val MAX_REFILL_ATTEMPTS = 4
+    private const val MAX_REFILL_ATTEMPTS = 2
     private const val SEARCH_MAX_PAGE = 5
 
     /** Playback-count floor; without it random pages pull in untouched uploads. */
     private const val MIN_VIEWS = 10_000L
+
+    /**
+     * The search endpoint is the one that gets rate limited. Keeping a hard floor between calls
+     * (and a cooldown after an empty answer) is what keeps the page from hammering itself into a
+     * block — which is exactly how it ended up showing nothing.
+     */
+    private const val MIN_SEARCH_INTERVAL_MS = 1_200L
+    private const val SEARCH_COOLDOWN_MS = 90_000L
 
     /**
      * Playlist compilations are long; requiring a few minutes naturally drops single songs so the
@@ -55,6 +64,7 @@ object TvFeedApi {
     private const val KEYWORD_POP = "流行音乐"
     private const val KEYWORD_ALL_MUSIC = "音乐"
     private const val KEYWORD_PLAYLIST = "playlist"
+    private val KEYWORD_PLAYLIST_FALLBACKS = listOf("歌单", "音乐合集", "playlist")
 
     /** What to search for, and how strictly to filter the results. */
     private data class MusicQuery(
@@ -66,6 +76,8 @@ object TvFeedApi {
     private val buffer = ArrayDeque<VideoCard>()
     private val seenBvids = HashSet<String>()
     private var bufferQuery: MusicQuery? = null
+    private var lastSearchAtMs: Long = 0L
+    private var searchCooldownUntilMs: Long = 0L
 
     /**
      * @param page zero-based page; for the TV feed it doubles as the stream cursor.
@@ -113,12 +125,24 @@ object TvFeedApi {
         while (fetched < PAGES_PER_REFILL) {
             fetched++
             candidates.addAll(searchBatch(query))
+            // Back off between attempts: hammering the search endpoint is exactly what gets it
+            // throttled, which is how the page ended up empty.
+            if (candidates.isEmpty() && fetched < PAGES_PER_REFILL) delay(700)
         }
         if (candidates.isEmpty()) {
-            // Search is throttled from time to time; keep the page alive with what is newest.
-            candidates.addAll(fetchNewest(query))
+            // Search is throttled from time to time. Next best: the music chart restricted to
+            // long-form entries, which still looks like a playlist and keeps the quality bar.
+            candidates.addAll(fetchChartLongForm(query))
         }
-        if (candidates.isEmpty()) return false
+        if (candidates.isEmpty()) {
+            // Last resort: newest uploads with no filters at all. Their stats read 0 until the
+            // counters update, so any filter here empties the page.
+            candidates.addAll(fetchNewest(query, strictDuration = false, strictView = false))
+        }
+        if (candidates.isEmpty()) {
+            AppLog.w(TAG, "feed empty: search, chart and newest all returned nothing kw=${query.keyword}")
+            return false
+        }
         candidates.shuffle()
         for (card in candidates) {
             if (seenBvids.add(card.bvid)) buffer.addLast(card)
@@ -128,6 +152,15 @@ object TvFeedApi {
 
     private suspend fun searchBatch(query: MusicQuery): List<VideoCard> =
         withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            if (now < searchCooldownUntilMs) {
+                AppLog.d(TAG, "search skipped, cooldown ${(searchCooldownUntilMs - now) / 1000}s left")
+                return@withContext emptyList()
+            }
+            val waitMs = MIN_SEARCH_INTERVAL_MS - (now - lastSearchAtMs)
+            if (waitMs > 0) delay(waitMs)
+            lastSearchAtMs = System.currentTimeMillis()
+
             val page = kotlin.random.Random.nextInt(1, SEARCH_MAX_PAGE + 1)
             // "click" = 最多播放, "totalrank" = 综合排序. Never "pubdate" (zero-view uploads).
             val order = if (kotlin.random.Random.nextInt(4) == 0) "totalrank" else "click"
@@ -147,11 +180,60 @@ object TvFeedApi {
                 "search kw=${query.keyword} page=$page order=$order kept=${kept.size}/${items.size} " +
                     "minDur=${query.minDurationSec}",
             )
+            if (items.isEmpty()) {
+                // A 200 with no items is the soft form of the rate limit; back off instead of
+                // retrying immediately with another keyword.
+                searchCooldownUntilMs = System.currentTimeMillis() + SEARCH_COOLDOWN_MS
+                AppLog.w(TAG, "search returned nothing, cooldown ${SEARCH_COOLDOWN_MS / 1000}s")
+                return@withContext kept
+            }
+            if (kept.isNotEmpty() || query.minDurationSec == 0) return@withContext kept
+
+            // Nothing qualified: retry with a tighter, playlist-specific query before giving up.
+            for (fallback in KEYWORD_PLAYLIST_FALLBACKS) {
+                if (fallback == query.keyword) continue
+                val retry =
+                    runCatching { BiliApi.searchVideo(keyword = fallback, page = 1, order = "click") }
+                        .getOrNull()
+                        ?.items
+                        .orEmpty()
+                        .filter { card ->
+                            card.bvid.isNotBlank() &&
+                                card.durationSec >= query.minDurationSec &&
+                                (card.view ?: 0L) >= MIN_VIEWS
+                        }
+                    .orEmpty()
+                AppLog.d(TAG, "search fallback kw=$fallback kept=${retry.size}")
+                if (retry.isNotEmpty()) return@withContext retry
+            }
             kept
         }
 
+    /**
+     * Music chart restricted to long-form entries: a decent stand-in for "playlist" content when
+     * the search endpoint is throttled. The chart is stable, so it is only a fallback.
+     */
+    private suspend fun fetchChartLongForm(query: MusicQuery): List<VideoCard> =
+        withContext(Dispatchers.IO) {
+            val chart =
+                runCatching { BiliApi.regionRank(rid = MUSIC_ROOT_RID, pn = 1, ps = 50) }
+                    .onFailure { AppLog.w(TAG, "chart fallback failed", it) }
+                    .getOrDefault(emptyList())
+            val minDuration = query.minDurationSec
+            val kept =
+                chart.filter { card ->
+                    (card.view ?: 0L) >= MIN_VIEWS &&
+                        (minDuration <= 0 || card.durationSec >= minDuration)
+                }
+            AppLog.d(TAG, "chart fallback kept=${kept.size}/${chart.size} minDur=$minDuration")
+            kept
+        }
     /** Newest music submissions, used when search is throttled. */
-    private suspend fun fetchNewest(query: MusicQuery): List<VideoCard> =
+    private suspend fun fetchNewest(
+        query: MusicQuery,
+        strictDuration: Boolean,
+        strictView: Boolean = true,
+    ): List<VideoCard> =
         withContext(Dispatchers.IO) {
             val url = "$NEWLIST_URL?rid=$MUSIC_ROOT_RID&pn=1&ps=$NEWLIST_PAGE_SIZE&type=0"
             val json =

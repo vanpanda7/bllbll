@@ -30,7 +30,9 @@ import blbl.cat3399.feature.player.PlaybackHandoff
 import blbl.cat3399.feature.player.PlayerActivity
 import blbl.cat3399.feature.video.VideoCardAdapter
 import blbl.cat3399.ui.RefreshKeyHandler
+import blbl.cat3399.ui.BackPressHandler
 import blbl.cat3399.ui.SidebarFocusHost
+import blbl.cat3399.ui.SidebarNavAdapter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -44,7 +46,7 @@ import kotlinx.coroutines.launch
  * Remote keys: UP/DOWN = previous/next video, OK = play/pause, RIGHT = enter the feed,
  * LEFT = back to the picture. Long-press a card to open the full-screen player.
  */
-class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost, MainKeyHandler {
+class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost, MainKeyHandler, BackPressHandler {
     private var _binding: FragmentTvFeedBinding? = null
     private val binding get() = _binding!!
 
@@ -142,6 +144,29 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
         // Touch: tapping the picture goes full screen (the remote uses OK, handled at Activity level).
         binding.playerView.setOnClickListener { openCurrentFullScreen() }
         binding.playerView.requestFocus()
+    }
+
+    /**
+     * Back leaves this page instead of dead-ending on "press again to exit".
+     *
+     * The TV page is itself a selectable launch page; when it *is* the launch page the stock
+     * handler only offers the exit flow, so there was no way to reach any other page.
+     */
+    override fun handleBackPressed(): Boolean {
+        if (!isResumed) return false
+        val b = _binding ?: return false
+        AppLog.d("TvFeed", "back: focusInFeed=${isFocusInFeed(b)}")
+        // One step out of the list first, then out of the page.
+        if (isFocusInFeed(b)) {
+            focusPlayer()
+            return true
+        }
+        return (activity as? SidebarFocusHost)?.requestSelectRootNav(SidebarNavAdapter.ID_HOME) ?: false
+    }
+
+    private fun isFocusInFeed(b: FragmentTvFeedBinding): Boolean {
+        val focused = activity?.currentFocus ?: return false
+        return FocusTreeUtils.isDescendantOf(focused, b.recycler)
     }
 
     /**

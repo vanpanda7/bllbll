@@ -14,5 +14,13 @@ interface SidebarFocusHost {
      * The host may post the focus request (async) to wait for layout.
      */
     fun requestFocusSidebarSelectedNav(): Boolean
+
+    /**
+     * Switch the primary page (same as clicking that sidebar entry).
+     *
+     * Pages that are themselves the launch page need this: Back on such a page would otherwise
+     * only ever offer "press again to exit", with no way to reach any other page.
+     */
+    fun requestSelectRootNav(navId: Int): Boolean = false
 }
 
