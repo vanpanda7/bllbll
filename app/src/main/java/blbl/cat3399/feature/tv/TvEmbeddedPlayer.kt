@@ -7,7 +7,6 @@ import blbl.cat3399.core.api.BiliApi
 import blbl.cat3399.core.api.video.VideoPlayKind
 import blbl.cat3399.core.api.video.VideoPlayRequest
 import blbl.cat3399.core.log.AppLog
-import blbl.cat3399.core.model.Danmaku
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.feature.player.danmaku.DanmakuConfig
 import blbl.cat3399.feature.player.danmaku.DanmakuFontWeight
@@ -21,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -39,8 +39,11 @@ internal class TvEmbeddedPlayer(
     private val engine: ExoPlayerEngine = ExoPlayerEngine(appContext)
     private var loadJob: Job? = null
     private var loadToken: Int = 0
-    private var danmakuToken: Int = 0
-    private var resumeOnReturn: Boolean = false
+    private var danmakuJob: Job? = null
+    private val danmakuWindow = TvDanmakuWindow()
+    private var danmakuCid: Long? = null
+    private var interruptedLoad: (() -> Unit)? = null
+    private var playRequested = false
     private var released: Boolean = false
     private var danmakuConfig: DanmakuConfig? = null
 
@@ -81,16 +84,21 @@ internal class TvEmbeddedPlayer(
         aid: Long,
         cid: Long?,
         bvid: String? = null,
-        durationSec: Int = 0,
         scope: CoroutineScope,
+        startPlaying: Boolean = true,
     ) {
         if (released) return
         if (aid <= 0L && bvid.isNullOrBlank()) return
         loadJob?.cancel()
         val token = ++loadToken
         resolvedBvid = null
+        playRequested = startPlaying
         engine.stop()
-        loadDanmaku(cid = cid, durationSec = durationSec, scope = scope)
+        danmakuJob?.cancel()
+        danmakuCid = null
+        danmakuWindow.clear()
+        danmakuView.setDanmakus(emptyList())
+        interruptedLoad = { play(aid, cid, bvid, scope, startPlaying = playRequested) }
         loadJob =
             scope.launch {
                 try {
@@ -99,10 +107,11 @@ internal class TvEmbeddedPlayer(
                     val needsDetail = bvid.isNullOrBlank() || cid == null || cid <= 0L
                     val detail =
                         if (needsDetail && aid > 0L) {
-                            runCatching { BiliApi.videoDetail(aid) }.getOrNull()
+                            BiliApi.videoDetail(aid)
                         } else {
                             null
                         }
+                    ensureActive()
                     val playableBvid =
                         bvid?.takeIf { it.isNotBlank() }
                             ?: detail?.bvid?.trim()?.takeIf { it.isNotBlank() }
@@ -138,36 +147,38 @@ internal class TvEmbeddedPlayer(
                             initialPositionMs = 0L,
                         ),
                     )
+                    engine.playWhenReady = playRequested
                     engine.prepare()
-                    engine.playWhenReady = true
-                    engine.play()
+                    danmakuCid = playableCid
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                     AppLog.w(TAG, "resolve playable failed aid=$aid cid=$cid", t)
                     onError?.invoke(t.message ?: t.javaClass.simpleName)
+                } finally {
+                    if (token == loadToken) interruptedLoad = null
                 }
             }
     }
 
-    val isPlaying: Boolean
-        get() = engine.isPlaying
-
     val positionMs: Long
-        get() = runCatching { engine.currentPosition }.getOrDefault(0L)
+        get() = if (interruptedLoad != null) 0L else runCatching { engine.currentPosition }.getOrDefault(0L)
 
     val durationMs: Long
-        get() = runCatching { engine.duration }.getOrDefault(0L)
+        get() = if (interruptedLoad != null) 0L else runCatching { engine.duration }.getOrDefault(0L)
 
     fun togglePlayPause() {
-        if (engine.isPlaying) engine.pause() else engine.play()
+        // isPlaying is false while buffering, even when playback is already requested.
+        if (playRequested) pause() else play()
     }
 
     fun pause() {
+        playRequested = false
         runCatching { engine.pause() }
     }
 
     fun play() {
-        runCatching { engine.play() }
+        playRequested = true
+        if (interruptedLoad == null) runCatching { engine.play() }
     }
 
     /**
@@ -177,18 +188,25 @@ internal class TvEmbeddedPlayer(
      * full-screen PlayerActivity, which shows up as two videos playing at once.
      */
     fun pauseForBackground() {
-        resumeOnReturn = engine.playWhenReady
-        if (resumeOnReturn) engine.pause()
+        // A late playUrl must not start audio underneath another page or the full player.
+        if (loadJob?.isActive == true) {
+            loadToken++
+            loadJob?.cancel()
+        }
+        danmakuJob?.cancel()
+        if (engine.playWhenReady) engine.pause()
     }
 
     /** Resumes playback that [pauseForBackground] stopped, e.g. after returning from full screen. */
     fun resumeIfWasPlaying() {
-        if (!resumeOnReturn) return
-        resumeOnReturn = false
-        engine.play()
+        danmakuConfig = readDanmakuConfig()
+        danmakuView.invalidate()
+        interruptedLoad?.let { retry ->
+            retry()
+            return
+        }
+        if (playRequested) engine.play()
     }
-
-    fun currentPositionMs(): Long = runCatching { engine.currentPosition }.getOrDefault(0L)
 
     /** Moves playback to [positionMs], used when the full-screen player reports back. */
     fun seekTo(positionMs: Long) {
@@ -200,7 +218,8 @@ internal class TvEmbeddedPlayer(
         if (released) return
         released = true
         loadToken++
-        danmakuToken++
+        interruptedLoad = null
+        danmakuJob?.cancel()
         loadJob?.cancel()
         loadJob = null
         // Stop and detach the surface before releasing: releasing a player that is still attached
@@ -238,50 +257,31 @@ internal class TvEmbeddedPlayer(
         ).toConfig()
     }
 
-    /**
-     * Fetches the danmaku segments covering [durationSec] and hands them to the view.
-     *
-     * The full player loads segments lazily while playback advances; the embedded preview is short
-     * lived and can start anywhere, so it simply takes every segment it is likely to need.
-     */
-    private fun loadDanmaku(
-        cid: Long?,
-        durationSec: Int,
-        scope: CoroutineScope,
-    ) {
-        val token = ++danmakuToken
-        runCatching { danmakuView.setDanmakus(emptyList()) }
-        if (cid == null || cid <= 0L) return
-        val segments = segmentCountFor(durationSec)
-        scope.launch {
-            val items =
-                withContext(Dispatchers.IO) {
-                    val out = ArrayList<Danmaku>(256)
-                    for (segment in 1..segments) {
-                        val list = runCatching { BiliApi.dmSeg(cid, segment) }.getOrNull() ?: continue
-                        out.addAll(list)
-                    }
-                    // Sorted off the main thread: a popular video can carry tens of thousands of
-                    // items and sorting them on the UI thread shows up as a visible hitch.
-                    if (out.size <= 1) out else out.sortedBy { it.timeMs }
-                }
-            if (token != danmakuToken) return@launch
-            if (items.isEmpty()) {
-                AppLog.d(TAG, "danmaku empty cid=$cid segments=$segments")
-                return@launch
+    fun updateDanmaku(scope: CoroutineScope, positionMs: Long, durationMs: Long) {
+        val cid = danmakuCid ?: return
+        if (danmakuConfig?.enabled != true || !engine.isPlaying || danmakuJob?.isActive == true) return
+        val segment = danmakuWindow.next(positionMs, durationMs) ?: return
+        danmakuJob = scope.launch {
+            val items = try {
+                withContext(Dispatchers.IO) { BiliApi.dmSeg(cid, segment) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A failed segment should not cause requests every progress tick.
+                emptyList()
             }
-            AppLog.d(TAG, "danmaku loaded cid=$cid count=${items.size} segments=$segments")
-            runCatching {
-                danmakuView.setDanmakus(items)
-                danmakuView.notifySeek(engine.currentPosition)
+            ensureActive()
+            danmakuWindow.markLoaded(segment)?.let { keep ->
+                danmakuView.trimToTimeRange(keep.first, keep.last)
+            }
+            if (items.isNotEmpty()) {
+                // Sorting is already performed on DanmakuPlayer's action thread.
+                danmakuView.appendDanmakus(items)
+                if (danmakuWindow.segmentAt(engine.currentPosition) == segment) {
+                    danmakuView.notifySeek(engine.currentPosition)
+                }
             }
         }
-    }
-
-    private fun segmentCountFor(durationSec: Int): Int {
-        if (durationSec <= 0) return DANMAKU_MIN_SEGMENTS
-        val count = (durationSec * 1000L + DANMAKU_SEGMENT_MS - 1) / DANMAKU_SEGMENT_MS
-        return count.coerceIn(1L, DANMAKU_MAX_SEGMENTS.toLong()).toInt()
     }
 
     private companion object {
@@ -290,9 +290,5 @@ internal class TvEmbeddedPlayer(
         // 1080P cap + DASH-enabled fnval; matches what a TV box can comfortably decode.
         private const val EMBEDDED_QN = 80
         private const val EMBEDDED_FNVAL = 16
-
-        private const val DANMAKU_SEGMENT_MS = 6 * 60_000L
-        private const val DANMAKU_MAX_SEGMENTS = 8
-        private const val DANMAKU_MIN_SEGMENTS = 2
     }
 }

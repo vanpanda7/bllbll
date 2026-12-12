@@ -74,7 +74,7 @@ object UiUserScale {
         val spec = ThemePresets.resolve(originalBase)
         val themed =
             ContextThemeWrapper(configContext, spec.baseThemeRes).apply {
-                spec.overlayRes?.let { theme.applyStyle(it, true) }
+                spec.applyOverlays(theme)
                 // Fallback for missing AppCompat/Material attributes.
                 theme.applyStyle(R.style.Theme_Blbl, false)
             }

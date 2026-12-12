@@ -43,8 +43,7 @@ import kotlinx.coroutines.launch
  * TV first screen: a video starts playing on the left the moment the page opens, with the pushed
  * recommendation feed flowing down a single column on the right.
  *
- * Remote keys: UP/DOWN = previous/next video, OK = play/pause, RIGHT = enter the feed,
- * LEFT = back to the picture. Long-press a card to open the full-screen player.
+ * See handleMainKey for picture and list controls.
  */
 class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost, MainKeyHandler, BackPressHandler {
     private var _binding: FragmentTvFeedBinding? = null
@@ -67,6 +66,8 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
     private var autoAdvancePending: Boolean = false
     private var appliedSource: String = ""
     private var progressJob: Job? = null
+    private var feedJob: Job? = null
+    private val remoteKeys = TvRemoteKeys()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -82,6 +83,7 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
         if (!::adapter.isInitialized) {
             adapter =
                 VideoCardAdapter(
+                    compact = true,
                     onClick = { card, _ -> playCard(card) },
                     onLongClick = { card, _ ->
                         openFullPlayer(card)
@@ -141,6 +143,14 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
             context?.let { AppToast.show(it, "播放失败：$message") }
         }
         player.onEnded = { playNextAfterEnded() }
+        player.onPlayingChanged = { playing ->
+            if (isResumed && _binding != null) {
+                if (playing) startProgressUpdates() else {
+                    progressJob?.cancel()
+                    updateProgressUi()
+                }
+            }
+        }
         // Touch: tapping the picture goes full screen (the remote uses OK, handled at Activity level).
         binding.playerView.setOnClickListener { openCurrentFullScreen() }
         binding.playerView.requestFocus()
@@ -183,96 +193,42 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
     ): Boolean {
         val b = _binding ?: return false
         if (!isResumed) return false
-        val player = embeddedPlayer
-
-        // Media keys are position independent: they are the only way to pause without going full
-        // screen, and remotes without a dedicated key can use MENU.
-        when (keyCode) {
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-            KeyEvent.KEYCODE_HEADSETHOOK,
-            KeyEvent.KEYCODE_MENU,
-            -> {
-                player?.togglePlayPause()
-                return true
-            }
-
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                player?.pause()
-                return true
-            }
-
-            KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                player?.play()
-                return true
-            }
+        val action = remoteKeys.resolve(
+            key = keyCode,
+            down = event.action == KeyEvent.ACTION_DOWN,
+            repeated = event.repeatCount > 0,
+            cancelled = event.isCanceled,
+            inList = isFocusInFeed(b),
+        )
+        when (action) {
+            TvRemoteKeys.Action.Pass -> return false
+            TvRemoteKeys.Action.Consume -> Unit
+            TvRemoteKeys.Action.Previous -> playRelative(-1)
+            TvRemoteKeys.Action.Next -> playRelative(1)
+            TvRemoteKeys.Action.Player -> focusPlayer()
+            TvRemoteKeys.Action.List -> focusFeed()
+            TvRemoteKeys.Action.Sidebar -> (activity as? SidebarFocusHost)?.requestFocusSidebarSelectedNav()
+            TvRemoteKeys.Action.FullScreen -> openCurrentFullScreen()
+            TvRemoteKeys.Action.Toggle -> embeddedPlayer?.togglePlayPause()
+            TvRemoteKeys.Action.Play -> embeddedPlayer?.play()
+            TvRemoteKeys.Action.Pause -> embeddedPlayer?.pause()
         }
-
-        val focused = activity?.currentFocus
-        val inFeed = focused != null && FocusTreeUtils.isDescendantOf(focused, b.recycler)
-        if (inFeed) {
-            // Inside the list the D-pad belongs to the list itself; only LEFT leaves it.
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                focusPlayer()
-                return true
-            }
-            return false
-        }
-
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                playRelative(-1)
-                true
-            }
-
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                playRelative(1)
-                true
-            }
-
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (event.repeatCount > 0) {
-                    (activity as? SidebarFocusHost)?.requestFocusSidebarSelectedNav() ?: false
-                } else {
-                    playRelative(-1)
-                    true
-                }
-            }
-
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (event.repeatCount > 0) {
-                    focusFeed()
-                } else {
-                    playRelative(1)
-                }
-                true
-            }
-
-            KeyEvent.KEYCODE_DPAD_CENTER,
-            KeyEvent.KEYCODE_ENTER,
-            -> {
-                openCurrentFullScreen()
-                true
-            }
-
-            else -> false
-        }
+        return true
     }
 
     override fun onResume() {
         super.onResume()
-        if (!initialLoadStarted) {
+        if (!initialLoadStarted || appliedSource != BiliClient.prefs.tvFeedSource) {
             initialLoadStarted = true
             reload()
+        } else if (autoAdvancePending) {
+            loadNextPage()
         }
         // Re-arm on every resume until the picture actually owns the focus: the first scheduling
         // can happen on a view that is about to be recreated.
         scheduleInitialPlayerFocus()
         applyHandoffPosition()
-        startProgressUpdates()
-        // Recommendation source changed in settings? Pick it up without restarting.
-        if (appliedSource.isNotEmpty() && appliedSource != BiliClient.prefs.tvFeedSource) {
-            reload()
-        }
+        updateProgressUi()
     }
 
     /**
@@ -295,6 +251,16 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
     }
 
     override fun onPause() {
+        remoteKeys.reset()
+        // Cached roots stay STARTED. Their view lifecycle scopes are not cancelled by hide().
+        progressJob?.cancel()
+        progressJob = null
+        if (feedJob?.isActive == true) {
+            requestToken++
+            feedJob?.cancel()
+            isLoading = false
+            if (cards.isEmpty()) initialLoadStarted = false
+        }
         // The embedded player must not keep playing underneath the full-screen player.
         embeddedPlayer?.pauseForBackground()
         super.onPause()
@@ -302,6 +268,12 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
 
     override fun onDestroyView() {
         requestToken++
+        initialLoadStarted = false
+        initialFocusApplied = false
+        openingFullScreen = false
+        cards.clear()
+        currentIndex = -1
+        adapter.submit(emptyList())
         dpadGridController?.release()
         dpadGridController = null
         embeddedPlayer?.release()
@@ -323,51 +295,61 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
     // ---------------------------------------------------------------- feed loading
 
     private fun reload() {
+        feedJob?.cancel()
         val token = ++requestToken
-        appliedSource = BiliClient.prefs.tvFeedSource
-        nextIdx = 0
-        endReached = false
-        isLoading = false
-        loadedKeys.clear()
-        cards.clear()
-        currentIndex = -1
-        adapter.submit(emptyList())
+        val source = BiliClient.prefs.tvFeedSource
+        isLoading = true
+        autoAdvancePending = false
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        feedJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val first = TvFeedApi.homeFeed(page = 0)
                 if (token != requestToken) return@launch
+                if (first.isEmpty()) {
+                    if (cards.isEmpty()) initialLoadStarted = false
+                    context?.let { AppToast.show(it, getString(R.string.error_load_retry)) }
+                    return@launch
+                }
+                appliedSource = source
+                initialLoadStarted = true
+                loadedKeys.clear()
                 nextIdx = 1
-                endReached = first.isEmpty()
+                endReached = false
                 applyCards(first, isFirstPage = true)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
+                if (cards.isEmpty()) initialLoadStarted = false
                 AppLog.e("TvFeed", "reload failed", t)
                 context?.let { AppToast.show(it, getString(R.string.error_load_retry)) }
+            } finally {
+                if (token == requestToken) isLoading = false
             }
         }
     }
 
     private fun loadNextPage() {
-        if (isLoading || endReached || _binding == null) return
+        if (isLoading || endReached || !isResumed || _binding == null || cards.isEmpty()) return
+        if (appliedSource != BiliClient.prefs.tvFeedSource) return
         val token = requestToken
         val idx = nextIdx
         isLoading = true
-        viewLifecycleOwner.lifecycleScope.launch {
+        feedJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val page = TvFeedApi.homeFeed(page = idx)
                 if (token != requestToken) return@launch
                 if (page.isEmpty()) {
                     endReached = true
+                    autoAdvancePending = false
                     return@launch
                 }
                 nextIdx = idx + 1
                 applyCards(page, isFirstPage = false)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
+                autoAdvancePending = false
                 AppLog.w("TvFeed", "loadNextPage failed idx=$idx", t)
             } finally {
-                isLoading = false
+                if (token == requestToken) isLoading = false
             }
         }
     }
@@ -432,6 +414,7 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
      * the user has started navigating).
      */
     private fun scheduleInitialPlayerFocus() {
+        if (initialFocusApplied) return
         val rootView = _binding?.root ?: return
         for (delayMs in INITIAL_FOCUS_RETRY_DELAYS_MS) {
             rootView.postDelayed(
@@ -463,11 +446,14 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
     private fun playRelative(delta: Int) {
         if (cards.isEmpty()) return
         val base = if (currentIndex >= 0) currentIndex else 0
-        playAt((base + delta).coerceIn(0, cards.size - 1))
+        val next = base + delta
+        if (next in cards.indices) playAt(next)
+        else if (next >= cards.size) playNextAfterEnded()
     }
 
     private fun playAt(index: Int) {
         val card = cards.getOrNull(index) ?: return
+        autoAdvancePending = false
         val aid = card.aid?.takeIf { it > 0L }
         if (aid == null) {
             openFullPlayer(card)
@@ -480,7 +466,6 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
             aid = aid,
             cid = card.cid,
             bvid = card.bvid.takeIf { it.isNotBlank() },
-            durationSec = card.durationSec,
             scope = viewLifecycleOwner.lifecycleScope,
         )
     }
@@ -506,7 +491,7 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
         val card = cards.getOrNull(currentIndex) ?: return
         openingFullScreen = true
         _binding?.root?.postDelayed({ openingFullScreen = false }, FULLSCREEN_OPEN_GUARD_MS)
-        openFullPlayer(card, startPositionMs = embeddedPlayer?.currentPositionMs() ?: 0L)
+        openFullPlayer(card, startPositionMs = embeddedPlayer?.positionMs ?: 0L)
     }
 
     /**
@@ -551,7 +536,7 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
 
     /** Keeps the thin progress line and the time label in sync with playback. */
     private fun startProgressUpdates() {
-        progressJob?.cancel()
+        if (progressJob?.isActive == true) return
         progressJob =
             viewLifecycleOwner.lifecycleScope.launch {
                 while (isActive) {
@@ -565,14 +550,17 @@ class TvFeedFragment : Fragment(), RefreshKeyHandler, TabContentSwitchFocusHost,
         val b = _binding ?: return
         val player = embeddedPlayer ?: return
         val duration = player.durationMs
+        val current = player.positionMs
+        player.updateDanmaku(viewLifecycleOwner.lifecycleScope, current, duration)
         if (duration <= 0L) {
-            b.playerProgress.progress = 0
-            b.playerTime.text = ""
+            if (b.playerProgress.progress != 0) b.playerProgress.progress = 0
+            if (b.playerTime.text.isNotEmpty()) b.playerTime.text = ""
             return
         }
-        val position = player.positionMs.coerceIn(0L, duration)
+        val position = current.coerceIn(0L, duration)
         b.playerProgress.progress = ((position * 1000L) / duration).toInt()
-        b.playerTime.text = formatTime(position) + " / " + formatTime(duration)
+        val time = formatTime(position) + " / " + formatTime(duration)
+        if (b.playerTime.text != time) b.playerTime.text = time
     }
 
     private fun formatTime(ms: Long): String {

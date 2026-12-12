@@ -105,7 +105,15 @@ object SettingsText {
             level.coerceIn(1, 10).toString()
         }
 
-    fun gridSpanText(span: Int): String = if (span <= 0) "自动" else span.toString()
+    fun gridSpanText(span: Int, poster: Boolean = false): String {
+        val standard = if (poster) 6 else 4
+        val size = when (span) {
+            standard -> "标准"
+            standard - 1 -> "大卡"
+            else -> return "每行 $span 张"
+        }
+        return "$size  ·  每行 $span 张"
+    }
 
     fun portraitGridSpanText(span: Int): String = if (span <= 0) "自动（沿用上方设置）" else span.toString()
 
@@ -198,6 +206,7 @@ object SettingsText {
 
     fun themePresetText(prefValue: String): String =
         when (prefValue) {
+            blbl.cat3399.core.prefs.AppPrefs.THEME_PRESET_MINT -> "深色薄荷"
             blbl.cat3399.core.prefs.AppPrefs.THEME_PRESET_TV_PINK -> "小电视粉"
             blbl.cat3399.core.prefs.AppPrefs.THEME_PRESET_TV_PINK_ILLUSTRATION -> "经典"
             else -> "默认"

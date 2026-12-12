@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="match_parent"
+    android:layout_marginHorizontal="6dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:visibility="gone">
+
+    <TextView
+        android:id="@+id/quick_quality"
+        style="@style/PlayerQuickSetting" />
+
+    <TextView
+        android:id="@+id/quick_danmaku"
+        style="@style/PlayerQuickSetting" />
+
+    <TextView
+        android:id="@+id/quick_speed"
+        style="@style/PlayerQuickSetting" />
+
+    <TextView
+        android:id="@+id/quick_mode"
+        style="@style/PlayerQuickSetting" />
+</LinearLayout>

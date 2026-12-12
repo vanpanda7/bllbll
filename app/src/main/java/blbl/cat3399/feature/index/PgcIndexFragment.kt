@@ -275,15 +275,16 @@ class PgcIndexFragment : Fragment(), RefreshKeyHandler, BackPressHandler {
     private fun buildFilterLabel(filter: PgcIndexFilter): String {
         val keyword = selectedValues[filter.field]
         val valueName = filter.valueFor(keyword)?.name ?: filter.values.firstOrNull()?.name ?: ""
-        return "${filter.name}：$valueName"
+        if (filter.name == "付费" && valueName == "全部") return "全部价格"
+        return if (valueName == "全部") "全部${filter.name}" else valueName.ifBlank { filter.name }
     }
 
     private fun buildOrderLabel(): String {
         val order = conditions.orders.firstOrNull { it.field == selectedOrderField }
         if (order == null) return "排序"
-        if (order.sorts.size <= 1) return "排序：${order.name}"
+        if (order.sorts.size <= 1) return order.name
         val arrow = if (selectedSort == SORT_ASC) "↑" else "↓"
-        return "排序：${order.name}$arrow"
+        return "${order.name}$arrow"
     }
 
     private fun showFilterDialog(filter: PgcIndexFilter) {
@@ -453,15 +454,7 @@ class PgcIndexFragment : Fragment(), RefreshKeyHandler, BackPressHandler {
     }
 
     private fun toBangumiSeason(item: PgcIndexItem): BangumiSeason {
-        val meta =
-            buildList {
-                item.score?.let { add("$it 分") }
-                item.indexShow?.let { add(it) }
-                // 上映/更新时间类的排序文本和 index_show 重复，避免一行里出现两次日期。
-                item.orderText
-                    ?.takeIf { text -> !text.endsWith("上映") && item.indexShow?.contains(text) != true }
-                    ?.let { add(it) }
-            }.joinToString(" · ")
+        val meta = indexCardSubtitle(item)
         return BangumiSeason(
             seasonId = item.seasonId,
             seasonTypeName = null,

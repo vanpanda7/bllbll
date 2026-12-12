@@ -21,6 +21,7 @@ class SearchHotAdapter(
     }
 
     fun submit(list: List<String>) {
+        if (items == list) return
         items.clear()
         items.addAll(list)
         notifyDataSetChanged()
@@ -39,13 +40,15 @@ class SearchHotAdapter(
     }
 
     override fun onBindViewHolder(holder: Vh, position: Int) {
-        holder.bind(items[position], onClick)
+        holder.bind(position + 1, items[position], onClick)
     }
 
     override fun getItemCount(): Int = items.size
 
     class Vh(private val binding: ItemSearchHotBinding) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(keyword: String, onClick: (String) -> Unit) {
+        fun bind(rank: Int, keyword: String, onClick: (String) -> Unit) {
+            binding.tvRank.text = rank.toString()
+            binding.tvRank.isSelected = rank <= 3
             binding.tvKeyword.text = keyword
             binding.root.setOnClickListener { onClick(keyword) }
         }

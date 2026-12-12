@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.lifecycle.lifecycleScope
 import blbl.cat3399.R
 import blbl.cat3399.core.api.BiliApi
+import blbl.cat3399.core.api.SearchVerificationRequired
 import blbl.cat3399.core.log.AppLog
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.paging.PagedGridStateMachine
@@ -12,7 +13,9 @@ import blbl.cat3399.core.ui.AppToast
 import blbl.cat3399.core.ui.popup.AppPopup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 class SearchInteractor(
@@ -22,10 +25,26 @@ class SearchInteractor(
     lateinit var renderer: SearchRenderer
 
     private var suggestJob: Job? = null
+    private var resultsJob: Job? = null
 
     fun release() {
+        cancelSuggestions()
+        resultsJob?.cancel()
+        resultsJob = null
+    }
+
+    fun cancelSuggestions() {
         suggestJob?.cancel()
         suggestJob = null
+    }
+
+    fun cancelResults() {
+        resultsJob?.cancel()
+        resultsJob = null
+        state.refreshUiToken++
+        state.pendingFocusFirstResultCardAfterRefresh = false
+        state.clearPendingResultFocusRequests()
+        renderer.setRefreshing(false)
     }
 
     fun reloadHistory() {
@@ -84,19 +103,23 @@ class SearchInteractor(
         setQuery(state.query + key)
     }
 
+    fun backspace() {
+        val text = state.query
+        if (text.isNotEmpty()) setQuery(text.substring(0, text.offsetByCodePoints(text.length, -1)))
+    }
+
     fun onKeywordClicked(keyword: String) {
-        setQuery(keyword)
-        performSearch()
+        performSearch(keyword)
     }
 
     fun onQueryTextChangedFromIme(text: String) {
         val trimmed = text.trim()
         if (state.query == trimmed) {
-            renderer.updateQueryAlpha(query = trimmed)
+            renderer.updateMiddleTitle(query = trimmed)
             return
         }
         state.query = trimmed
-        renderer.updateQueryAlpha(query = trimmed)
+        renderer.updateMiddleTitle(query = trimmed)
         scheduleMiddleList(trimmed)
     }
 
@@ -110,50 +133,51 @@ class SearchInteractor(
 
     fun scheduleMiddleList(term: String) {
         suggestJob?.cancel()
-        if (term.isBlank()) {
-            state.suggestKeywords = emptyList()
-            renderer.updateMiddleUi(historyMatches(term), extra = state.suggestKeywords)
-            renderer.updateClearHistoryButton(term)
-            return
-        }
         state.suggestKeywords = emptyList()
         renderer.updateMiddleUi(historyMatches(term), extra = state.suggestKeywords)
         renderer.updateClearHistoryButton(term)
+        if (term.isBlank() || state.resultsVisible) return
         suggestJob =
             fragment.viewLifecycleOwner.lifecycleScope.launch {
                 delay(200)
-                runCatching { BiliApi.searchSuggest(term.lowercase()) }
-                    .onSuccess {
-                        state.suggestKeywords = it
-                        renderer.updateMiddleUi(historyMatches(term), extra = state.suggestKeywords)
-                    }
-                    .onFailure {
-                        AppLog.w("Search", "suggest failed term=${term.take(16)}", it)
-                        state.suggestKeywords = emptyList()
-                        renderer.updateMiddleUi(historyMatches(term), extra = state.suggestKeywords)
-                    }
+                val suggestions = try {
+                    BiliApi.searchSuggest(term.lowercase())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.w("Search", "suggest failed", e)
+                    return@launch
+                }
+                ensureActive()
+                if (state.query != term || state.resultsVisible) return@launch
+                state.suggestKeywords = suggestions
+                renderer.updateMiddleUi(historyMatches(term), extra = suggestions)
             }
     }
 
-    fun performSearch() {
-        val keyword = effectiveKeyword().trim()
+    fun performSearch(text: String = effectiveKeyword()) {
+        val keyword = text.trim()
         if (keyword.isBlank()) return
 
-        // Ensure query and UI reflect the actual keyword used.
-        setQuery(keyword)
+        suggestJob?.cancel()
+        state.query = keyword
+        state.suggestKeywords = emptyList()
+        renderer.updateQueryUi()
 
         BiliClient.prefs.addSearchHistory(keyword)
         reloadHistory()
+        renderer.updateMiddleUi(historyMatches(keyword), extra = emptyList())
+        renderer.updateClearHistoryButton(keyword)
 
         renderer.hideImeAndClearQueryFocusIfNeeded()
         renderer.showResults()
-        renderer.parkResultsFocusForDataSetReset()
 
         // New keyword: drop per-tab "memory" so switching tabs will refresh on-demand.
         state.clearAllTabMemories()
         state.clearAllFocusedResultPositions()
         state.clearPendingResultFocusRequests()
         for (i in SearchTab.entries.indices) {
+            if (i == state.currentTabIndex) continue // resetAndLoad resets the active tab.
             state.clearLoadedForTab(i)
             state.pagingForTab(i).reset()
             renderer.clearResultsForTab(i)
@@ -164,6 +188,7 @@ class SearchInteractor(
     }
 
     fun onTabSelected(position: Int) {
+        cancelResults()
         state.currentTabIndex = position
         if (!renderer.isResultsVisible()) return
         renderer.switchTab(position)
@@ -174,7 +199,7 @@ class SearchInteractor(
 
     fun onTabReselected(position: Int) {
         state.currentTabIndex = position
-        if (!renderer.isResultsVisible()) return
+        if (!renderer.isResultsVisible() || state.pagingForTab(position).snapshot().isLoading) return
         renderer.switchTab(position)
         resetAndLoad()
     }
@@ -247,6 +272,7 @@ class SearchInteractor(
 
     fun resetAndLoad() {
         if (!renderer.isResultsVisible()) return
+        resultsJob?.cancel()
         state.pendingFocusFirstResultCardAfterRefresh = true
         state.clearPendingResultFocusRequests()
         renderer.parkResultsFocusForDataSetReset()
@@ -288,9 +314,9 @@ class SearchInteractor(
         val startPage = startSnap.nextKey
 
         val startAt = SystemClock.uptimeMillis()
-        AppLog.d("Search", "load start tab=${tabAtStart.name} keyword=${keyword.take(12)} page=$startPage t=$startAt")
+        AppLog.d("Search", "load start tab=${tabAtStart.name} page=$startPage t=$startAt")
 
-        fragment.viewLifecycleOwner.lifecycleScope.launch {
+        resultsJob = fragment.viewLifecycleOwner.lifecycleScope.launch {
             try {
                 when (tabAtStart) {
                     SearchTab.Video -> {
@@ -328,7 +354,7 @@ class SearchInteractor(
                                 filtered.isEmpty() || (res.pages > 0 && page >= res.pages)
                             },
                             apply = { items, appliedRefresh ->
-                                if (appliedRefresh) renderer.mediaAdapter.submit(items) else renderer.mediaAdapter.append(items)
+                                if (appliedRefresh) renderer.bangumiAdapter.submit(items) else renderer.bangumiAdapter.append(items)
                             },
                         )
                     }
@@ -393,6 +419,20 @@ class SearchInteractor(
                         )
                     }
                 }
+            } catch (e: SearchVerificationRequired) {
+                ensureActive()
+                if (state.currentTabIndex != tabIndexAtStart || !renderer.isResultsVisible()) return@launch
+                if (isRefresh) {
+                    renderer.showVerification(e.voucher)
+                } else if (fragment.isResumed) {
+                    AppPopup.confirm(
+                        context = fragment.requireContext(),
+                        title = "B站需要人机验证",
+                        message = "完成验证后会重新搜索当前关键词。",
+                        positiveText = "开始验证",
+                        onPositive = { fragment.openVerification(e.voucher) },
+                    )
+                }
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 AppLog.e("Search", "load failed tab=${tabAtStart.name} page=$startPage", t)
@@ -416,12 +456,11 @@ class SearchInteractor(
         endReachedOf: (page: Int, res: BiliApi.PagedResult<Item>, filtered: List<Item>) -> Boolean,
         apply: (items: List<Item>, isRefresh: Boolean) -> Unit,
     ) {
-        var latestFetched: BiliApi.PagedResult<Item>? = null
         val result =
             paging.loadNextPage(
                 isRefresh = isRefresh,
                 fetch = { page ->
-                    fetch(page).also { latestFetched = it }
+                    fetch(page).also { currentCoroutineContext().ensureActive() }
                 },
                 reduce = { page, res ->
                     val list = res.items
@@ -449,7 +488,6 @@ class SearchInteractor(
             )
 
         val applied = result.appliedOrNull() ?: return
-        latestFetched ?: return
 
         // If the user has switched tabs and started a new refresh, avoid applying side effects.
         if (state.currentTabIndex != tabIndexAtStart || state.tabForIndex(state.currentTabIndex) != tabAtStart) return

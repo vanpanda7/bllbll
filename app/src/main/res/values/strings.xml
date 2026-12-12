@@ -79,6 +79,7 @@
     <string name="search_user_action_open_profile">查看主页</string>
     <string name="search_unsupported">该分类暂未实现</string>
     <string name="search_no_results">没有找到相关结果</string>
+    <string name="search_verification_required">B站需要人机验证，按确认键开始验证</string>
     <string name="label_following">关注</string>
     <string name="label_follower">粉丝</string>
     <string name="label_coins">硬币</string>
@@ -111,6 +112,7 @@
     <string name="disclaimer_message">若要继续使用该应用需接受以下协议：\n\n本应用仅供学习交流使用，禁止用于其他用途。\n\n请在安装后的24小时内将本应用从设备中卸载，并且把APK安装文件删除。</string>
 
     <string name="player_btn_subtitle">字幕</string>
+    <string name="player_btn_toggle_danmaku">一键开关弹幕</string>
     <string name="player_btn_list_panel">列表</string>
     <string name="player_list_tab_page">视频列表</string>
     <string name="player_list_tab_parts">合集/分P</string>
@@ -149,4 +151,18 @@
     <string name="player_touch_boost_fmt">倍速播放 x%1$s</string>
     <string name="player_touch_brightness_fmt">亮度 %1$d%%</string>
     <string name="player_touch_volume_fmt">音量 %1$d%%</string>
+    <string name="video_card_views">%1$s 播放</string>
+    <string name="search_keyboard_title">拼音首字母 / 英文</string>
+    <string name="search_history_title">搜索历史</string>
+    <string name="search_suggestions_title">搜索建议</string>
+    <string name="search_hot_title">热搜榜</string>
+    <string name="search_history_empty">暂无搜索记录</string>
+    <string name="search_suggestions_empty">按搜索键查看结果</string>
+    <string name="live_card_on_air">直播中</string>
+    <string name="detail_back">返回</string>
+    <string name="detail_like">点赞，长按三连</string>
+    <string name="detail_coin">投币</string>
+    <string name="detail_fav">收藏</string>
+    <string name="detail_expand">展开简介</string>
+    <string name="detail_collapse">收起简介</string>
 </resources>

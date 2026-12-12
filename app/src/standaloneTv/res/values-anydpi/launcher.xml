@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="mipmap" name="ic_launcher">@drawable/blbl_tv_legacy</item>
+    <item type="mipmap" name="ic_launcher_round">@drawable/blbl_tv_legacy</item>
+</resources>

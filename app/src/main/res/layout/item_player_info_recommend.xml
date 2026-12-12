@@ -6,7 +6,7 @@
     android:layout_marginBottom="@dimen/player_info_recommend_row_gap"
     android:clickable="true"
     android:focusable="true"
-    android:stateListAnimator="@animator/blbl_focus_scale"
+    android:stateListAnimator="@animator/blbl_browse_focus"
     app:cardBackgroundColor="#1AFFFFFF"
     app:cardCornerRadius="12dp"
     app:cardElevation="0dp"
@@ -20,8 +20,9 @@
         android:orientation="horizontal"
         android:padding="@dimen/player_info_recommend_item_padding">
 
-        <ImageView
+        <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/iv_cover"
+            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Blbl.ShelfCover"
             android:layout_width="@dimen/player_info_recommend_cover_width"
             android:layout_height="@dimen/player_info_recommend_cover_height"
             android:adjustViewBounds="true"

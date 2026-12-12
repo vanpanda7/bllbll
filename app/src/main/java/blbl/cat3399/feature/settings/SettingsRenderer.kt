@@ -96,6 +96,7 @@ class SettingsRenderer(
             leftAdapter.setSelected(index)
         }
         val sectionName = sections.getOrNull(index)
+        binding.tvSection.text = sectionName
         val entries = buildEntriesForSection(sectionName)
         rightAdapter.submit(entries)
         onSectionShown(sectionName.orEmpty())
@@ -225,6 +226,12 @@ class SettingsRenderer(
                 listOf(
                     SettingEntry(SettingId.ImageQuality, "图片质量", prefs.imageQuality, null),
                     SettingEntry(SettingId.ThemePreset, "主题", SettingsText.themePresetText(prefs.themePreset), null),
+                    SettingEntry(
+                        SettingId.Backdrop,
+                        "自定义背景图",
+                        if (blbl.cat3399.core.theme.UserBackdrop.hasImage(activity)) "透明度 ${prefs.backdropTransparency}%" else "未设置",
+                        "选择本地图片、调整透明度或恢复主题背景",
+                    ),
                     SettingEntry(SettingId.ApiSource, "接口类别", SettingsText.apiSourceText(prefs.apiSource), null),
                     SettingEntry(SettingId.UserAgent, "User-Agent", prefs.userAgent.take(60), null),
                     SettingEntry(SettingId.Ipv4OnlyEnabled, "仅使用 IPv4", if (prefs.ipv4OnlyEnabled) "开" else "关", null),
@@ -237,7 +244,7 @@ class SettingsRenderer(
             "页面设置" ->
                 listOf(
                     SettingEntry(SettingId.StartupPage, "启动页面", SettingsText.startupPageText(activity, prefs.startupPage), null),
-                    SettingEntry(SettingId.GridSpanCount, "每行卡片数量", SettingsText.gridSpanText(prefs.gridSpanCount), null),
+                    SettingEntry(SettingId.GridSpanCount, "视频横卡大小", SettingsText.gridSpanText(prefs.gridSpanCount), null),
                     SettingEntry(
                         SettingId.PortraitGridSpanCount,
                         "竖屏每行卡片数量",
@@ -246,11 +253,11 @@ class SettingsRenderer(
                     ),
                     SettingEntry(
                         SettingId.DynamicGridSpanCount,
-                        "动态页每行卡片数量",
+                        "动态页卡片大小",
                         SettingsText.gridSpanText(prefs.dynamicGridSpanCount),
                         null,
                     ),
-                    SettingEntry(SettingId.PgcGridSpanCount, "番剧/电视剧每行卡片数量", SettingsText.gridSpanText(prefs.pgcGridSpanCount), null),
+                    SettingEntry(SettingId.PgcGridSpanCount, "影视海报大小", SettingsText.gridSpanText(prefs.pgcGridSpanCount, poster = true), null),
                     SettingEntry(
                         SettingId.TvFeedSource,
                         "电视页推荐内容",

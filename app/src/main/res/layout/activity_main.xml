@@ -5,6 +5,15 @@
     android:layout_height="match_parent"
     android:background="?attr/blblPageBackdrop">
 
+    <ImageView
+        android:id="@+id/page_wallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="?android:attr/colorBackground"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/sidebar"
         android:layout_width="@dimen/sidebar_width"
@@ -26,7 +35,7 @@
             android:defaultFocusHighlightEnabled="false"
             android:focusable="true"
             android:padding="1dp"
-            android:stateListAnimator="@animator/blbl_focus_scale"
+            android:stateListAnimator="@animator/blbl_browse_focus"
             android:contentDescription="@string/app_name"
             android:src="@android:drawable/sym_def_app_icon"
             app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay_Blbl_Circular"
@@ -43,7 +52,7 @@
             android:focusable="true"
             android:gravity="center"
             android:includeFontPadding="false"
-            android:stateListAnimator="@animator/blbl_focus_scale"
+            android:stateListAnimator="@animator/blbl_browse_focus"
             android:text="@string/sidebar_login"
             android:textColor="?attr/blblOnPageBackdrop"
             android:textSize="@dimen/sidebar_login_text_size"
@@ -69,7 +78,7 @@
             android:contentDescription="@string/tab_settings"
             android:clickable="true"
             android:focusable="true"
-            android:stateListAnimator="@animator/blbl_focus_scale"
+            android:stateListAnimator="@animator/blbl_browse_focus"
             android:padding="@dimen/sidebar_main_settings_padding"
             app:cardBackgroundColor="@android:color/transparent"
             app:cardCornerRadius="10dp"
@@ -77,13 +86,27 @@
             app:strokeColor="?attr/blblFocusStrokeFocusOnlyColor"
             app:strokeWidth="2dp">
 
-            <ImageView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_nav_settings"
-                app:tint="?attr/blblOnPageBackdropSecondary" />
+                android:gravity="center"
+                android:importantForAccessibility="noHideDescendants"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:layout_width="@dimen/sidebar_nav_icon_size"
+                    android:layout_height="@dimen/sidebar_nav_icon_size"
+                    android:src="@drawable/ic_nav_settings"
+                    app:tint="?attr/blblOnPageBackdropSecondary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="@string/tab_settings"
+                    android:textColor="?attr/blblOnPageBackdropSecondary"
+                    android:textSize="@dimen/sidebar_nav_label_text_size" />
+            </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 

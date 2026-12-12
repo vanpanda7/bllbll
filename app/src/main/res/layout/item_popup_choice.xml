@@ -4,11 +4,11 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
+    android:layout_marginBottom="6dp"
     android:background="?attr/blblFocusBgRound"
     android:clickable="true"
     android:focusable="true"
-    android:paddingHorizontal="16dp"
+    android:paddingHorizontal="20dp"
     android:paddingVertical="14dp">
 
     <TextView
@@ -17,7 +17,8 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="2"
-        android:textColor="?attr/colorOnSurface"
+        android:duplicateParentState="true"
+        android:textColor="?attr/blblCardTitleColor"
         android:textSize="18sp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/tv_check"

@@ -4,6 +4,9 @@ plugins {
     id("com.google.protobuf")
 }
 
+// Keep the TV test installation and its settings separate from the original app.
+val standaloneTv = providers.gradleProperty("standaloneTv").orNull == "true"
+
 android {
     namespace = "blbl.cat3399"
     compileSdk = 36
@@ -18,6 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "blbl.cat3399"
+        buildConfigField("boolean", "STANDALONE_TV", "false")
         minSdk = 21
         targetSdk = 36
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
@@ -40,6 +44,10 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            if (standaloneTv) {
+                applicationIdSuffix = ".tv"
+                buildConfigField("boolean", "STANDALONE_TV", "true")
+            }
         }
         release {
             isMinifyEnabled = true
@@ -50,6 +58,10 @@ android {
                 "proguard-rules.pro",
             )
         }
+    }
+
+    if (standaloneTv) {
+        sourceSets.getByName("debug").res.srcDir("src/standaloneTv/res")
     }
 
     buildFeatures {

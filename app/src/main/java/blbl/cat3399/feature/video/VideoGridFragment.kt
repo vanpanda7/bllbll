@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -33,6 +34,7 @@ import blbl.cat3399.feature.following.openUpDetailFromVideoCard
 import blbl.cat3399.feature.player.VideoCardPlaylistPage
 import blbl.cat3399.ui.RefreshKeyHandler
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
@@ -51,8 +53,7 @@ class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
     private val binding get() = _binding!!
 
     private lateinit var adapter: VideoCardAdapter
-    private var preDrawListener: android.view.ViewTreeObserver.OnPreDrawListener? = null
-    private var firstDrawLogged: Boolean = false
+    private var pageJob: Job? = null
     private var initialLoadTriggered: Boolean = false
 
     private val source: String by lazy { requireArguments().getString(ARG_SOURCE) ?: SRC_POPULAR }
@@ -186,19 +187,8 @@ class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
             resetAndLoad()
         }
 
-        if (preDrawListener == null) {
-            preDrawListener =
-                android.view.ViewTreeObserver.OnPreDrawListener {
-                    if (!firstDrawLogged) {
-                        firstDrawLogged = true
-                        AppLog.d(
-                            "VideoGrid",
-                            "first preDraw source=$source rid=$rid t=${SystemClock.uptimeMillis()}",
-                        )
-                    }
-                    true
-                }
-            binding.recycler.viewTreeObserver.addOnPreDrawListener(preDrawListener)
+        binding.recycler.doOnPreDraw {
+            AppLog.d("VideoGrid", "first preDraw source=$source rid=$rid t=${SystemClock.uptimeMillis()}")
         }
     }
 
@@ -238,6 +228,7 @@ class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
 
     private fun resetAndLoad() {
         AppLog.d("VideoGrid", "resetAndLoad source=$source rid=$rid t=${SystemClock.uptimeMillis()}")
+        pageJob?.cancel()
         paging.reset()
         loadedStableKeys.clear()
         loadNextPage(isRefresh = true)
@@ -253,7 +244,7 @@ class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
             "VideoGrid",
             "loadNextPage start source=$source rid=$rid page=${startKey.page} refresh=$isRefresh t=$startAt",
         )
-        viewLifecycleOwner.lifecycleScope.launch {
+        pageJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val result =
                     paging.loadNextPage(
@@ -306,6 +297,12 @@ class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
                 )
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
+                if (paging.snapshot().generation != startGen) return@launch
+                if (isRefresh) {
+                    pendingFocusFirstCardAfterRefresh = false
+                    dpadGridController?.unparkFocusAfterDataSetReset()
+                    adapter.snapshot().forEach { loadedStableKeys.add(it.stableKey()) }
+                }
                 AppLog.e("VideoGrid", "load failed source=$source rid=$rid page=${startKey.page}", t)
                 context?.let { AppToast.show(it, getString(R.string.error_load_retry)) }
             } finally {
@@ -394,6 +391,19 @@ class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
         val b = _binding ?: return false
         val recycler = b.recycler
         val isUiAlive = { _binding === b && isResumed }
+        // On hybrid devices the empty RecyclerView can own touch-mode focus at startup.
+        // Once its cards exist, hand that focus to the requested card before the first D-pad key.
+        if (recycler.isInTouchMode && recycler.isFocused) {
+            recycler.doOnPreDraw {
+                if (isUiAlive() && recycler.isFocused &&
+                    recycler.findViewHolderForAdapterPosition(targetPosition)?.itemView?.requestFocusFromTouch() == true
+                ) {
+                    lastFocusedAdapterPosition = targetPosition
+                    clearPendingFocusFlags()
+                }
+            }
+            return true
+        }
         recycler.requestFocusAdapterPositionReliable(
             position = targetPosition,
             smoothScroll = false,
@@ -480,18 +490,14 @@ class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
 
     override fun onDestroyView() {
         AppLog.d("VideoGrid", "onDestroyView source=$source rid=$rid t=${SystemClock.uptimeMillis()}")
-        preDrawListener?.let { listener ->
-            if (binding.recycler.viewTreeObserver.isAlive) {
-                binding.recycler.viewTreeObserver.removeOnPreDrawListener(listener)
-            }
-        }
-        preDrawListener = null
-        firstDrawLogged = false
+        pageJob?.cancel()
+        pageJob = null
         initialLoadTriggered = false
         dpadGridController?.release()
         dpadGridController = null
         viewportFillMonitor?.release()
         viewportFillMonitor = null
+        binding.recycler.adapter = null
         _binding = null
         super.onDestroyView()
     }
@@ -499,14 +505,18 @@ class VideoGridFragment : Fragment(), RefreshKeyHandler, TabSwitchFocusTarget {
     private suspend fun fetchVisiblePage(key: PagingKey): FetchedPage {
         val ps = 24
         var currentKey = key
+        // A recommendation feed can return the same page for every cursor. Stop automatic
+        // requests after three consecutive empty/duplicate batches, until the user refreshes.
+        var skipped = 0
         while (true) {
             val rawPage = fetchRawPage(currentKey, ps)
             val visibleItems = VideoCardVisibilityFilter.filterVisibleFresh(rawPage.items, loadedStableKeys)
-            if (visibleItems.isNotEmpty() || !rawPage.hasMore || rawPage.nextKey == currentKey || rawPage.items.isEmpty()) {
+            val canAdvance = rawPage.hasMore && rawPage.nextKey != currentKey && rawPage.items.isNotEmpty()
+            if (visibleItems.isNotEmpty() || !canAdvance || ++skipped >= 3) {
                 return FetchedPage(
                     items = visibleItems,
                     nextKey = rawPage.nextKey,
-                    hasMore = rawPage.hasMore,
+                    hasMore = canAdvance && visibleItems.isNotEmpty(),
                 )
             }
             currentKey = rawPage.nextKey

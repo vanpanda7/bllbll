@@ -70,6 +70,7 @@ internal enum class PlayerSettingsMenu {
     ROOT,
     SUBTITLE,
     DANMAKU,
+    DANMAKU_FROM_CONTROLS,
 }
 
 private fun settingItem(
@@ -448,8 +449,8 @@ internal fun PlayerActivity.showSubtitleSettingsMenu() {
     }
 }
 
-internal fun PlayerActivity.showDanmakuSettingsMenu() {
-    settingsPanelMenu = PlayerSettingsMenu.DANMAKU
+internal fun PlayerActivity.showDanmakuSettingsMenu(fromControls: Boolean = false) {
+    settingsPanelMenu = if (fromControls) PlayerSettingsMenu.DANMAKU_FROM_CONTROLS else PlayerSettingsMenu.DANMAKU
     (binding.recyclerSettings.adapter as? PlayerSettingsAdapter)?.let {
         refreshSettings(it, PlayerSettingKeys.DANMAKU_ENABLED)
     }
@@ -467,6 +468,13 @@ internal fun PlayerActivity.backFromSettingsSubmenu(): Boolean {
             true
         }
 
+        PlayerSettingsMenu.DANMAKU_FROM_CONTROLS -> {
+            hideSettingsPanel()
+            setControlsVisible(true)
+            restoreLastOsdFocusOr { binding.quickSettings.quickDanmaku.requestFocus() }
+            true
+        }
+
         PlayerSettingsMenu.ROOT -> false
     }
 }
@@ -475,6 +483,7 @@ internal fun PlayerActivity.refreshSettings(
     adapter: PlayerSettingsAdapter,
     preferredFocusKey: String? = null,
 ) {
+    refreshQuickSettings()
     val subtitleSupported = player?.capabilities?.subtitlesSupported == true
     val menu =
         when (settingsPanelMenu) {
@@ -487,15 +496,14 @@ internal fun PlayerActivity.refreshSettings(
                 }
             }
 
-            PlayerSettingsMenu.DANMAKU -> PlayerSettingsMenu.DANMAKU
-            PlayerSettingsMenu.ROOT -> PlayerSettingsMenu.ROOT
+            else -> settingsPanelMenu
         }
     val restoreFocusKey = preferredFocusKey ?: currentSettingsFocusKey()
     val items =
         when (menu) {
             PlayerSettingsMenu.ROOT -> buildRootSettingsItems(subtitleSupported = subtitleSupported)
             PlayerSettingsMenu.SUBTITLE -> buildSubtitleSettingsItems()
-            PlayerSettingsMenu.DANMAKU -> buildDanmakuSettingsItems()
+            PlayerSettingsMenu.DANMAKU, PlayerSettingsMenu.DANMAKU_FROM_CONTROLS -> buildDanmakuSettingsItems()
         }
     adapter.submit(
         items,
@@ -515,12 +523,12 @@ private fun PlayerActivity.buildRootSettingsItems(
 ): List<PlayerSettingsAdapter.SettingItem> {
     return listOfNotNull(
         settingItem(PlayerSettingKeys.RESOLUTION, "画质", resolutionSubtitle()),
-        settingItem(PlayerSettingKeys.AUDIO_TRACK, "音质", audioSubtitle()),
-        settingItem(PlayerSettingKeys.CODEC, "视频编码", session.preferCodec),
+        settingItem(PlayerSettingKeys.DANMAKU_MENU, "弹幕设置", session.danmaku.enabled.switchText() + "  ›"),
         settingItem(PlayerSettingKeys.PLAYBACK_SPEED, "播放速度", String.format(Locale.US, "%.2fx", session.playbackSpeed)),
         settingItem(PlayerSettingKeys.PLAYBACK_MODE, "播放模式", playbackModeSubtitle()),
+        settingItem(PlayerSettingKeys.AUDIO_TRACK, "音质", audioSubtitle()),
+        settingItem(PlayerSettingKeys.CODEC, "视频编码", session.preferCodec),
         subtitleSupported.takeIf { it }?.let { settingItem(PlayerSettingKeys.SUBTITLE_MENU, "字幕设置", ">") },
-        settingItem(PlayerSettingKeys.DANMAKU_MENU, "弹幕设置", ">"),
         settingItem(PlayerSettingKeys.AUDIO_BALANCE, "音量均衡", session.audioBalanceLevel.label),
         settingItem(
             PlayerSettingKeys.PERSISTENT_BOTTOM_PROGRESS,
@@ -672,11 +680,15 @@ private inline fun PlayerActivity.showSettingsSingleChoiceDialog(
     crossinline onPicked: (index: Int, label: String) -> Unit,
 ) {
     val restoreFocusKey = currentSettingsFocusKey()
+    val fromControls = osdMode == PlayerActivity.OsdMode.Full
     AppPopup.singleChoice(
         context = this,
         title = title,
         items = items,
         checkedIndex = checkedIndex,
+        onDismiss = {
+            if (fromControls && !isFinishing && !isDestroyed) noteUserInteraction()
+        },
         onRestoreFocus = {
             val key = restoreFocusKey ?: return@singleChoice false
             restoreSettingsPanelFocusByKey(key)
@@ -759,8 +771,8 @@ internal fun PlayerActivity.showCodecDialog() {
 }
 
 internal fun PlayerActivity.showSpeedDialog() {
-    val options = PlaybackSettingChoices.playbackSpeeds
-    val current = options.indexOf(session.playbackSpeed).takeIf { it >= 0 } ?: 2
+    val options = PlaybackSettingChoices.playbackSpeedsFor(session.playbackSpeed)
+    val current = options.indexOf(session.playbackSpeed)
     showSettingsChoiceDialog(
         title = "播放速度",
         options = options,

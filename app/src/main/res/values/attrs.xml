@@ -15,6 +15,7 @@
     <attr name="blblDialogSurface" format="color" />
     <attr name="blblOnPageBackdrop" format="color" />
     <attr name="blblOnPageBackdropSecondary" format="color" />
+    <attr name="blblCardTitleColor" format="reference|color" />
     <attr name="blblAccent" format="color" />
     <attr name="blblAccentContainer" format="color" />
     <attr name="blblAccentWeak" format="color" />

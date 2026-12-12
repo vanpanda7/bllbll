@@ -1,6 +1,7 @@
 package blbl.cat3399.core.api
 
 import blbl.cat3399.core.net.BiliClient
+import blbl.cat3399.core.util.isPgcPaidBadge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -79,6 +80,10 @@ object PgcIndexApi {
 
     /** The API rejects the call unless `type` is `1`, regardless of the season type. */
     private const val INDEX_TYPE = "1"
+
+    // Item statuses in the response, distinct from the season_status filter keywords.
+    private const val STATUS_PAID = 8
+    private const val STATUS_PAID_PACKAGE = 12
 
     suspend fun conditions(seasonType: Int): PgcIndexConditions {
         val url =
@@ -199,6 +204,18 @@ object PgcIndexApi {
         return PgcIndexConditions(filters = filters, orders = orders)
     }
 
+    internal fun resolveBadge(seasonStatus: Int, badgeInfoText: String?, badge: String?): String? {
+        // Paid seasons can be advertised as 会员特价 or 独家 even when every episode says 付费.
+        if (seasonStatus == STATUS_PAID || seasonStatus == STATUS_PAID_PACKAGE) return "付费"
+
+        fun String?.label() = this?.trim()?.takeUnless { it.isEmpty() || it == "0" || it.equals("null", true) }
+
+        val primary = badgeInfoText.label()
+        val fallback = badge.label()
+        if (primary?.isPgcPaidBadge() == true || fallback?.isPgcPaidBadge() == true) return "付费"
+        return primary ?: fallback
+    }
+
     private fun parsePage(
         data: JSONObject,
         requestedPage: Int,
@@ -212,18 +229,21 @@ object PgcIndexApi {
                 if (seasonId <= 0L) continue
                 val title = obj.optString("title").trim()
                 if (title.isBlank()) continue
-                // badge_info carries the label and its brand colour ("大会员" pink, "付费" orange…).
                 val badgeInfo = obj.optJSONObject("badge_info")
                 val badgeText =
-                    badgeInfo?.optString("text")?.trim()?.takeIf { it.isNotBlank() }
-                        ?: obj.optString("badge").trim().takeIf { it.isNotBlank() }
+                    resolveBadge(
+                        seasonStatus = obj.optInt("season_status"),
+                        badgeInfoText = badgeInfo?.optString("text"),
+                        badge = obj.optString("badge"),
+                    )
                 items.add(
                     PgcIndexItem(
                         seasonId = seasonId,
                         title = title,
                         coverUrl = obj.optString("cover").trim().takeIf { it.isNotBlank() },
                         badge = badgeText,
-                        badgeColor = badgeInfo?.optString("bg_color")?.trim()?.takeIf { it.isNotBlank() },
+                        // A pink VIP or blue exclusive promotion must not tint a paid badge.
+                        badgeColor = badgeInfo?.optString("bg_color")?.trim()?.takeIf { it.isNotBlank() && badgeText != "付费" },
                         score = obj.optString("score").trim().takeIf { it.isNotBlank() },
                         indexShow = obj.optString("index_show").trim().takeIf { it.isNotBlank() },
                         orderText = obj.optString("order").trim().takeIf { it.isNotBlank() },

@@ -23,8 +23,6 @@ import blbl.cat3399.core.ui.Immersive
 import blbl.cat3399.core.ui.ThemeColor
 import blbl.cat3399.core.ui.cloneInUserScale
 import blbl.cat3399.core.ui.smoothScrollToPositionStart
-import blbl.cat3399.core.util.Format
-import blbl.cat3399.core.util.pgcAccessBadgeTextOf
 import blbl.cat3399.databinding.ActivityVideoDetailBinding
 import blbl.cat3399.feature.player.PlayerActivity
 import blbl.cat3399.feature.player.PlayerPlaylistItem
@@ -62,6 +60,7 @@ class BangumiDetailActivity : BaseActivity() {
     private var desc: String? = null
     private var coverUrl: String? = null
     private var accessBadgeText: String? = null
+    private var filmFacts: String? = null
 
     private var isFollowed: Boolean? = null
     private var followActionJob: Job? = null
@@ -246,31 +245,18 @@ class BangumiDetailActivity : BaseActivity() {
     private fun applyDetail(detail: BangumiSeasonDetail) {
         title = detail.title
         desc = detail.evaluate.orEmpty()
-        coverUrl = detail.coverUrl
+        coverUrl = detail.heroImage()
+        filmFacts = detail.facts()
         progressLastEpId = detail.progressLastEpId
         progressLastTimeSec = detail.progressLastTimeSec
-        accessBadgeText =
-            pgcAccessBadgeTextOf(
-                buildList {
-                    addAll(detail.episodes.map { it.badge })
-                    detail.extraSections.forEach { section -> addAll(section.episodes.map { it.badge }) }
-                },
-            )
+        accessBadgeText = detail.accessLabel()
         if (detail.isFollowed != null) {
             isFollowed = detail.isFollowed
         } else if (isFollowed == null) {
             isFollowed = false
         }
 
-        metaText =
-            buildList {
-                detail.subtitle?.takeIf { it.isNotBlank() }?.let { add(it) }
-                detail.ratingScore?.let { add(String.format("%.1f分", it)) }
-                detail.views?.let { add("${Format.count(it)}次观看") }
-                detail.danmaku?.let { add("${Format.count(it)}条弹幕") }
-            }.joinToString(" | ")
-                .trim()
-                .takeIf { it.isNotBlank() }
+        metaText = detail.statistics()
 
         mainEpisodes = normalizeEpisodeOrder(detail.episodes)
         extraEpisodes = detail.extraSections.flatMap { it.episodes }
@@ -334,12 +320,19 @@ class BangumiDetailActivity : BaseActivity() {
             desc = desc,
             coverUrl = coverUrl,
             accessBadgeText = accessBadgeText,
-            usePosterCover = true,
+            cinematic = true,
+            filmFacts = filmFacts,
             upName = null,
             upAvatar = null,
             tabName = null,
             tags = emptyList(),
-            primaryButtonText = getString(if (continueEpisode != null) R.string.my_btn_continue else R.string.my_btn_play),
+            primaryButtonText =
+                continueEpisode?.takeIf { ep -> mainEpisodeCards.any { it.epId == ep.epId } }?.let { ep ->
+                    resumeLabel(
+                        episode = ep.title.takeIf { mainEpisodeCards.size > 1 },
+                        seconds = progressLastTimeSec.takeIf { ep.epId == progressLastEpId },
+                    )
+                } ?: getString(R.string.my_btn_play),
             secondaryButtonText =
                 if (isFollowed == true) {
                     if (isDramaArg) "已追剧" else "已追番"
@@ -518,7 +511,7 @@ class BangumiDetailActivity : BaseActivity() {
             pubDate = null,
             pubDateText = null,
             coverLeftBottomText = episodeNumberText.takeIf { sectionTitle.isNullOrBlank() },
-            accessBadgeText = pgcAccessBadgeTextOf(ep.badge),
+            accessBadgeText = ep.accessLabel(),
         )
     }
 

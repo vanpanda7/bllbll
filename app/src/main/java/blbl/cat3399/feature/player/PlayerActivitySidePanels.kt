@@ -92,7 +92,7 @@ internal fun PlayerActivity.toggleSettingsPanel() {
     }
 }
 
-internal fun PlayerActivity.showSettingsPanel(openedFromMenuKey: Boolean = false) {
+internal fun PlayerActivity.showSettingsPanel(openedFromMenuKey: Boolean = false, openDanmaku: Boolean = false) {
     onOverlayPanelShown(openedFromMenuKey = openedFromMenuKey)
     hideBottomCardPanel(finalizeOverlaySession = false)
     if (isCommentsPanelVisible()) {
@@ -101,7 +101,11 @@ internal fun PlayerActivity.showSettingsPanel(openedFromMenuKey: Boolean = false
     binding.commentsPanel.visibility = View.GONE
     binding.settingsPanel.visibility = View.VISIBLE
     setControlsVisible(false)
-    showSettingsRoot(focusKey = PlayerSettingKeys.RESOLUTION)
+    if (openDanmaku) {
+        showDanmakuSettingsMenu(fromControls = true)
+    } else {
+        showSettingsRoot(focusKey = PlayerSettingKeys.RESOLUTION)
+    }
     syncPlayerInfoPanelVisibility()
 }
 

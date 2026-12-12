@@ -4,6 +4,7 @@ import blbl.cat3399.core.log.AppLog
 import blbl.cat3399.core.model.VideoCard
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.prefs.AppPrefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -41,7 +42,6 @@ object TvFeedApi {
     private const val PAGE_SIZE = 10
     private const val NEWLIST_PAGE_SIZE = 20
     private const val PAGES_PER_REFILL = 2
-    private const val MAX_REFILL_ATTEMPTS = 2
     private const val SEARCH_MAX_PAGE = 5
 
     /** Playback-count floor; without it random pages pull in untouched uploads. */
@@ -106,48 +106,37 @@ object TvFeedApi {
 
     /** Drains the buffer, refilling it from a randomly paged search so refreshes differ. */
     private suspend fun musicBatch(query: MusicQuery): List<VideoCard> {
-        val out = ArrayList<VideoCard>(PAGE_SIZE)
-        var attempts = 0
-        while (out.size < PAGE_SIZE) {
-            while (buffer.isNotEmpty() && out.size < PAGE_SIZE) out.add(buffer.removeFirst())
-            if (out.size >= PAGE_SIZE) break
-            if (attempts >= MAX_REFILL_ATTEMPTS) break
-            attempts++
-            if (!refill(query)) break
-        }
-        return out
+        // A partial batch is playable. Don't hold the first frame for another search.
+        if (buffer.isEmpty()) refill(query)
+        return List(minOf(PAGE_SIZE, buffer.size)) { buffer.removeFirst() }
     }
 
-    /** @return false when neither search nor the newest fallback produced anything. */
-    private suspend fun refill(query: MusicQuery): Boolean {
+    private suspend fun refill(query: MusicQuery) {
         val candidates = ArrayList<VideoCard>(NEWLIST_PAGE_SIZE * PAGES_PER_REFILL)
         var fetched = 0
         while (fetched < PAGES_PER_REFILL) {
             fetched++
-            candidates.addAll(searchBatch(query))
-            // Back off between attempts: hammering the search endpoint is exactly what gets it
-            // throttled, which is how the page ended up empty.
-            if (candidates.isEmpty() && fetched < PAGES_PER_REFILL) delay(700)
+            candidates.addAll(searchBatch(query).filterNot { it.bvid in seenBvids })
+            if (candidates.isNotEmpty() || System.currentTimeMillis() < searchCooldownUntilMs) break
         }
         if (candidates.isEmpty()) {
             // Search is throttled from time to time. Next best: the music chart restricted to
             // long-form entries, which still looks like a playlist and keeps the quality bar.
-            candidates.addAll(fetchChartLongForm(query))
+            candidates.addAll(fetchChartLongForm(query).filterNot { it.bvid in seenBvids })
         }
         if (candidates.isEmpty()) {
             // Last resort: newest uploads with no filters at all. Their stats read 0 until the
             // counters update, so any filter here empties the page.
-            candidates.addAll(fetchNewest(query, strictDuration = false, strictView = false))
+            candidates.addAll(fetchNewest(query))
         }
         if (candidates.isEmpty()) {
             AppLog.w(TAG, "feed empty: search, chart and newest all returned nothing kw=${query.keyword}")
-            return false
+            return
         }
         candidates.shuffle()
         for (card in candidates) {
             if (seenBvids.add(card.bvid)) buffer.addLast(card)
         }
-        return buffer.isNotEmpty()
     }
 
     private suspend fun searchBatch(query: MusicQuery): List<VideoCard> =
@@ -166,7 +155,12 @@ object TvFeedApi {
             val order = if (kotlin.random.Random.nextInt(4) == 0) "totalrank" else "click"
             val items =
                 runCatching { BiliApi.searchVideo(keyword = query.keyword, page = page, order = order) }
-                    .onFailure { AppLog.w(TAG, "music search failed kw=${query.keyword} page=$page", it) }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        if (it !is SearchVerificationRequired) {
+                            AppLog.w(TAG, "music search failed kw=${query.keyword} page=$page", it)
+                        }
+                    }
                     .getOrNull()
                     ?.items
                     .orEmpty()
@@ -192,8 +186,18 @@ object TvFeedApi {
             // Nothing qualified: retry with a tighter, playlist-specific query before giving up.
             for (fallback in KEYWORD_PLAYLIST_FALLBACKS) {
                 if (fallback == query.keyword) continue
+                val wait = MIN_SEARCH_INTERVAL_MS - (System.currentTimeMillis() - lastSearchAtMs)
+                if (wait > 0) delay(wait)
+                lastSearchAtMs = System.currentTimeMillis()
                 val retry =
                     runCatching { BiliApi.searchVideo(keyword = fallback, page = 1, order = "click") }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            if (it is SearchVerificationRequired) {
+                                searchCooldownUntilMs = System.currentTimeMillis() + SEARCH_COOLDOWN_MS
+                                return@withContext emptyList()
+                            }
+                        }
                         .getOrNull()
                         ?.items
                         .orEmpty()
@@ -217,7 +221,10 @@ object TvFeedApi {
         withContext(Dispatchers.IO) {
             val chart =
                 runCatching { BiliApi.regionRank(rid = MUSIC_ROOT_RID, pn = 1, ps = 50) }
-                    .onFailure { AppLog.w(TAG, "chart fallback failed", it) }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        AppLog.w(TAG, "chart fallback failed", it)
+                    }
                     .getOrDefault(emptyList())
             val minDuration = query.minDurationSec
             val kept =
@@ -229,16 +236,15 @@ object TvFeedApi {
             kept
         }
     /** Newest music submissions, used when search is throttled. */
-    private suspend fun fetchNewest(
-        query: MusicQuery,
-        strictDuration: Boolean,
-        strictView: Boolean = true,
-    ): List<VideoCard> =
+    private suspend fun fetchNewest(query: MusicQuery): List<VideoCard> =
         withContext(Dispatchers.IO) {
             val url = "$NEWLIST_URL?rid=$MUSIC_ROOT_RID&pn=1&ps=$NEWLIST_PAGE_SIZE&type=0"
             val json =
                 runCatching { BiliClient.getJson(url) }
-                    .onFailure { AppLog.w(TAG, "music newest failed", it) }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        AppLog.w(TAG, "music newest failed", it)
+                    }
                     .getOrNull() ?: return@withContext emptyList()
             if (json.optInt("code", -1) != 0) {
                 AppLog.w(TAG, "music newest code=${json.optInt("code")}")
@@ -246,10 +252,7 @@ object TvFeedApi {
             }
             val arr = json.optJSONObject("data")?.optJSONArray("archives")
                 ?: return@withContext emptyList()
-            val parsed =
-                parseNewest(arr, query.musicGeneralOnly).filter { card ->
-                    (card.view ?: 0L) >= MIN_VIEWS && card.durationSec >= query.minDurationSec
-                }
+            val parsed = parseNewest(arr, query.musicGeneralOnly)
             AppLog.d(TAG, "newest fallback kept=${parsed.size}")
             parsed
         }
@@ -311,7 +314,10 @@ object TvFeedApi {
             val url = BiliClient.withQuery(TV_FEED_URL, params)
             val json =
                 runCatching { BiliClient.getJson(url) }
-                    .onFailure { AppLog.w(TAG, "tv feed failed", it) }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        AppLog.w(TAG, "tv feed failed", it)
+                    }
                     .getOrNull() ?: return@withContext emptyList()
             if (json.optInt("code", 0) != 0) {
                 AppLog.w(TAG, "tv feed code=${json.optInt("code")}")

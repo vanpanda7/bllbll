@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="142dp"
+        android:background="?android:attr/colorBackground">
+
+        <ImageView
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start|bottom"
+            android:padding="16dp"
+            android:text="推荐　热门　番剧　影视"
+            android:textColor="?attr/blblOnPageBackdrop"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/value"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="16sp" />
+
+    <SeekBar
+        android:id="@+id/transparency"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:background="?attr/blblFocusBgRound"
+        android:contentDescription="背景图透明度"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:max="20"
+        android:progressTint="?attr/blblAccent"
+        android:thumbTint="?attr/blblAccent" />
+</LinearLayout>

@@ -27,6 +27,7 @@ import blbl.cat3399.core.log.AppLog
 import blbl.cat3399.core.log.CrashTracker
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.prefs.AppPrefs
+import blbl.cat3399.core.theme.UserBackdrop
 import blbl.cat3399.core.tv.RemoteKeys
 import blbl.cat3399.core.ui.AppToast
 import blbl.cat3399.core.ui.BaseActivity
@@ -140,6 +141,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
             },
         )
         binding.recyclerSidebar.layoutManager = LinearLayoutManager(this)
+        navAdapter.setShowLabelsAlways(true)
         binding.recyclerSidebar.adapter = navAdapter
         (binding.recyclerSidebar.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         navAdapter.submit(MainRootNavRegistry.sidebarItems(this), selectedId = initialSelectedNavId)
@@ -206,6 +208,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
 
     override fun onResume() {
         super.onResume()
+        lifecycleScope.launch { UserBackdrop.display(binding.pageWallpaper) }
         syncSidebarNavState()
         syncSidebarExpansionWithPrefs()
         restoreFocusAfterResume()
@@ -368,13 +371,38 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
             releaseDpadDownFocusGuard()
         }
 
+        if (event.keyCode == KeyEvent.KEYCODE_SEARCH) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                if (currentRootNavId != SidebarNavAdapter.ID_SEARCH) {
+                    requestSelectRootNav(SidebarNavAdapter.ID_SEARCH)
+                } else {
+                    (currentRootFragment() as? MainKeyHandler)?.handleMainKey(event.keyCode, event)
+                }
+            }
+            return true
+        }
+
+        // Let a page finish a held direction even after it moved focus to the list or sidebar.
+        if (event.action == KeyEvent.ACTION_UP &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        ) {
+            val handler = currentRootFragment() as? MainKeyHandler
+            if (handler?.handleMainKey(event.keyCode, event) == true) return true
+        }
+
         if (event.action == KeyEvent.ACTION_DOWN) {
+            val focused = currentFocus
+            // Content can override MENU (TV pause) without stealing keys from the sidebar.
+            if (focused != null && isInMainContainer(focused)) {
+                val handler = currentRootFragment() as? MainKeyHandler
+                if (handler?.handleMainKey(event.keyCode, event) == true) return true
+            }
             if (event.repeatCount == 0 && RemoteKeys.isRefreshKey(event.keyCode)) {
                 if (dispatchRefreshKeyToCurrentPage()) return true
             }
 
-            val focused = currentFocus
-            if (focused == null && isNavKey(event.keyCode)) {                // During adapter updates, focus can be temporarily lost. If we were in main very
+            if (focused == null && isNavKey(event.keyCode)) {
+                // During adapter updates, focus can be temporarily lost. If we were in main very
                 // recently, keep the event consumed (and keep focus-escape guards active) instead
                 // of forcing focus back into sidebar.
                 val now = SystemClock.uptimeMillis()
@@ -385,11 +413,6 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
                 ensureInitialFocus()
                 return true
             }
-
-            // Pages that own the whole screen's key semantics (the TV first screen) get the key
-            // before the generic DPAD/sidebar logic. See MainKeyHandler for why this exists.
-            val mainKeyHandler = currentRootFragment() as? MainKeyHandler
-            if (mainKeyHandler != null && mainKeyHandler.handleMainKey(event.keyCode, event)) return true
 
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -782,6 +805,10 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
         val targetTag = rootTagFor(navId)
         var target = fm.findFragmentByTag(targetTag)
         val tx = fm.beginTransaction().setReorderingAllowed(true)
+        // Keep first paint and the video surface immediate. Fade only incoming browsing content.
+        if (currentRootNavId != null && currentRootNavId != navId && navId != SidebarNavAdapter.ID_TV_FEED) {
+            tx.setCustomAnimations(R.animator.blbl_page_enter, 0)
+        }
 
         if (target == null) {
             target = createRootFragment(navId)
@@ -815,8 +842,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
         binding.root.post {
             val root = currentRootFragment() ?: return@post
             if (!root.isResumed) return@post
-            // Only pages that own their key semantics opt into this (the TV first screen); other
-            // pages keep the long-standing habit of leaving focus on the sidebar.
+            // Search and TV own their initial focus. Other pages keep focus on the sidebar.
             if (root !is MainKeyHandler) return@post
             (root as? TabContentSwitchFocusHost)?.requestFocusCurrentPagePrimaryItemFromContentSwitch()
         }
@@ -1095,10 +1121,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
 
     private fun forceInitialSidebarFocusIfNeeded() {
         if (!needForceInitialSidebarFocus) return
-        val focused = currentFocus
-        if (focused == null || !FocusTreeUtils.isDescendantOf(focused, binding.recyclerSidebar)) {
-            focusSidebarFirstNav()
-        }
+        if (currentRootFragment() !is MainKeyHandler) focusSidebarSelectedNav()
         needForceInitialSidebarFocus = false
     }
 
@@ -1141,7 +1164,10 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
     }
 
     override fun requestSelectRootNav(navId: Int): Boolean {
-        return handleSidebarNavClick(navId)
+        if (!handleSidebarNavClick(navId)) return false
+        navAdapter.select(navId, trigger = false)
+        if (navId == SidebarNavAdapter.ID_HOME) focusSidebarSelectedNav()
+        return true
     }
 
     override fun requestFocusSidebarSelectedNav(): Boolean {

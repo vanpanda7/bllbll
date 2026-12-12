@@ -1,25 +1,33 @@
 package blbl.cat3399.feature.video
 
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.Layout
 import android.text.StaticLayout
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import blbl.cat3399.core.model.VideoTag
+import blbl.cat3399.R
 import blbl.cat3399.core.image.ImageLoader
 import blbl.cat3399.core.image.ImageUrl
 import blbl.cat3399.core.model.VideoCard
+import blbl.cat3399.core.model.VideoTag
+import blbl.cat3399.core.ui.ThemeColor
 import blbl.cat3399.core.ui.cloneInUserScale
+import blbl.cat3399.core.util.pgcAccessBadgeColorOf
 import blbl.cat3399.databinding.ItemVideoDetailHeaderBinding
 import blbl.cat3399.feature.player.HoldToTriggerController
 import com.google.android.material.chip.Chip
 import java.lang.ref.WeakReference
 
-private const val DESC_COLLAPSED_TEXT_LINES = 4
+private const val DESC_COLLAPSED_TEXT_LINES = 3
+private val BLANK_LINES = Regex("\\n(?:[ \\t\\r]*\\n)+")
 
 class VideoDetailHeaderAdapter(
     private val onPlayClick: () -> Unit,
@@ -49,7 +57,8 @@ class VideoDetailHeaderAdapter(
     private var descExpanded: Boolean = false
     private var coverUrl: String? = null
     private var accessBadgeText: String? = null
-    private var usePosterCover: Boolean = false
+    private var cinematic: Boolean = false
+    private var filmFacts: String? = null
     private var upName: String? = null
     private var upAvatar: String? = null
     private var tabName: String? = null
@@ -109,7 +118,8 @@ class VideoDetailHeaderAdapter(
         desc: String?,
         coverUrl: String?,
         accessBadgeText: String? = null,
-        usePosterCover: Boolean,
+        cinematic: Boolean,
+        filmFacts: String? = null,
         upName: String?,
         upAvatar: String?,
         tabName: String?,
@@ -146,7 +156,8 @@ class VideoDetailHeaderAdapter(
         this.desc = desc
         this.coverUrl = coverUrl
         this.accessBadgeText = accessBadgeText
-        this.usePosterCover = usePosterCover
+        this.cinematic = cinematic
+        this.filmFacts = filmFacts
         this.upName = upName
         this.upAvatar = upAvatar
         this.tabName = tabName
@@ -205,12 +216,8 @@ class VideoDetailHeaderAdapter(
             onPartCardClick = onPartCardClick,
             onSeasonCardClick = onSeasonCardClick,
             onDescExpandClick = {
-                if (descExpanded) {
-                    false
-                } else {
-                    descExpanded = true
-                    true
-                }
+                descExpanded = !descExpanded
+                descExpanded
             },
         )
     }
@@ -223,7 +230,8 @@ class VideoDetailHeaderAdapter(
             descExpanded = descExpanded,
             coverUrl = coverUrl,
             accessBadgeText = accessBadgeText,
-            usePosterCover = usePosterCover,
+            cinematic = cinematic,
+            filmFacts = filmFacts,
             upName = upName,
             upAvatar = upAvatar,
             tabName = tabName,
@@ -288,6 +296,11 @@ class VideoDetailHeaderAdapter(
         private var seasonSelectedKey: String? = null
         private var lastTagsKey: String? = null
         private var lastDescLayoutKey: String? = null
+        private var descPreview: String? = null
+        private val activeColor = ColorStateList.valueOf(ThemeColor.resolve(binding.root.context, R.attr.blblAccent, R.color.blbl_blue))
+        private val inactiveColor = ColorStateList.valueOf(
+            ThemeColor.resolve(binding.root.context, android.R.attr.textColorSecondary, R.color.blbl_text_secondary),
+        )
 
         private val partsAdapter =
             VideoCardAdapter(
@@ -320,6 +333,17 @@ class VideoDetailHeaderAdapter(
             )
 
         init {
+            // Keep the dark button label legible even with the deep violet accent.
+            val accent = activeColor.defaultColor
+            val focused = if (ColorUtils.calculateLuminance(accent) < 0.38) {
+                ColorUtils.blendARGB(accent, android.graphics.Color.WHITE, 0.45f)
+            } else {
+                accent
+            }
+            binding.btnPlay.backgroundTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_focused), intArrayOf()),
+                intArrayOf(ColorUtils.blendARGB(focused, android.graphics.Color.WHITE, 0.45f), focused, 0xFFF2F7F7.toInt()),
+            )
             binding.btnPlay.setOnClickListener { onPlayClick() }
             binding.cardUp.setOnClickListener { onUpClick() }
             binding.cardTab.setOnClickListener {
@@ -327,11 +351,8 @@ class VideoDetailHeaderAdapter(
                 if (tab.isNotBlank()) onTabClick(tab)
             }
             binding.layoutDesc.setOnClickListener {
-                if (onDescExpandClick()) {
-                    applyDescExpanded(expanded = true)
-                    binding.layoutDesc.requestFocus()
-                    binding.root.requestLayout()
-                }
+                applyDescExpanded(expanded = onDescExpandClick())
+                binding.layoutDesc.requestFocus()
             }
 
             binding.cardUp.setOnFocusChangeListener { _, hasFocus ->
@@ -372,7 +393,8 @@ class VideoDetailHeaderAdapter(
             descExpanded: Boolean,
             coverUrl: String?,
             accessBadgeText: String?,
-            usePosterCover: Boolean,
+            cinematic: Boolean,
+            filmFacts: String?,
             upName: String?,
             upAvatar: String?,
             tabName: String?,
@@ -404,28 +426,14 @@ class VideoDetailHeaderAdapter(
             binding.tvMeta.isVisible = safeMeta != null
             binding.tvMeta.text = safeMeta.orEmpty()
 
-            applyCoverContainerRatio(usePosterCover)
-
-            val safeCover = coverUrl?.trim().takeIf { !it.isNullOrBlank() }
-            binding.ivCoverPoster.isVisible = false
-            binding.ivCover.alpha = 1f
-            if (safeCover != null) {
-                val loadUrl =
-                    if (usePosterCover) {
-                        ImageUrl.poster(safeCover)
-                    } else {
-                        ImageUrl.cover(safeCover)
-                    }
-                ImageLoader.loadInto(binding.ivCover, loadUrl)
-                binding.ivCoverPoster.setImageDrawable(null)
-            } else {
-                binding.ivCover.setImageDrawable(null)
-                binding.ivCoverPoster.setImageDrawable(null)
-            }
-
-            val safeAccessBadgeText = accessBadgeText?.trim().takeIf { !it.isNullOrBlank() }
-            binding.tvAccessBadgeText.isVisible = safeAccessBadgeText != null
-            binding.tvAccessBadgeText.text = safeAccessBadgeText.orEmpty()
+            applyCoverLayout(cinematic)
+            ImageLoader.loadInto(binding.ivCover, ImageUrl.detailCover(coverUrl))
+            binding.filmFacts.isVisible = !filmFacts.isNullOrBlank() || !accessBadgeText.isNullOrBlank()
+            binding.tvFilmFacts.text = filmFacts
+            binding.tvAccessBadgeText.isVisible = !accessBadgeText.isNullOrBlank()
+            binding.tvAccessBadgeText.text = accessBadgeText
+            binding.tvAccessBadgeText.backgroundTintList =
+                pgcAccessBadgeColorOf(accessBadgeText)?.let { ColorStateList.valueOf(it) }
 
             val safeUpName = upName?.trim().takeIf { !it.isNullOrBlank() }
             binding.cardUp.isVisible = safeUpName != null
@@ -439,9 +447,10 @@ class VideoDetailHeaderAdapter(
             bindTags(tags)
 
             val safeTab = tabName?.trim().takeIf { !it.isNullOrBlank() }
+            binding.ownerRow.isVisible = safeUpName != null || safeTab != null
             binding.cardTab.isVisible = safeTab != null
             binding.cardTab.tag = safeTab
-            binding.tvTab.text = safeTab?.let { "分区：$it" }.orEmpty()
+            binding.tvTab.text = safeTab
 
             binding.btnPlay.text = primaryButtonText?.trim().takeIf { !it.isNullOrBlank() } ?: "播放"
 
@@ -454,8 +463,6 @@ class VideoDetailHeaderAdapter(
             binding.btnFav.isVisible = showActions
             binding.btnComments.isVisible = showCommentsAction && onCommentsClick != null
             if (showActions) {
-                val activeColor = ContextCompat.getColorStateList(binding.root.context, blbl.cat3399.R.color.blbl_blue)
-                val inactiveColor = ContextCompat.getColorStateList(binding.root.context, blbl.cat3399.R.color.blbl_text_secondary)
                 binding.ivLike.imageTintList = if (actionLiked) activeColor else inactiveColor
                 binding.ivCoin.imageTintList = if (actionCoinCount > 0) activeColor else inactiveColor
                 binding.ivFav.imageTintList = if (actionFavored) activeColor else inactiveColor
@@ -551,8 +558,10 @@ class VideoDetailHeaderAdapter(
 
         private fun bindDesc(desc: String?, expanded: Boolean) {
             val safeDesc = desc?.trim().takeIf { !it.isNullOrBlank() }
-            binding.tvDesc.text = safeDesc ?: "暂无简介"
+            binding.layoutDesc.isVisible = safeDesc != null
+            if (safeDesc == lastDescLayoutKey) return
             lastDescLayoutKey = safeDesc
+            descPreview = safeDesc?.replace(BLANK_LINES, "\n")
             applyDescFocusable(expandable = false)
             applyDescExpanded(expanded = false, expandable = false)
             if (safeDesc == null) return
@@ -571,13 +580,10 @@ class VideoDetailHeaderAdapter(
         }
 
         private fun applyDescExpanded(expanded: Boolean, expandable: Boolean = true) {
-            if (expanded) {
-                binding.tvDesc.maxLines = Int.MAX_VALUE
-                binding.tvDescMoreIndicator.isVisible = false
-            } else {
-                binding.tvDesc.maxLines = DESC_COLLAPSED_TEXT_LINES
-                binding.tvDescMoreIndicator.isVisible = expandable
-            }
+            binding.tvDesc.text = if (expanded) lastDescLayoutKey else descPreview
+            binding.tvDesc.maxLines = if (expanded) Int.MAX_VALUE else DESC_COLLAPSED_TEXT_LINES
+            binding.tvDescMoreIndicator.isVisible = expandable
+            binding.tvDescMoreIndicator.setText(if (expanded) R.string.detail_collapse else R.string.detail_expand)
         }
 
         private fun descLineCount(text: CharSequence): Int {
@@ -600,7 +606,7 @@ class VideoDetailHeaderAdapter(
 
         private fun bindTags(tags: List<VideoTag>) {
             val safeTags = tags.filter { it.tagId > 0L && it.tagName.isNotBlank() }
-            binding.chipGroupTags.isVisible = safeTags.isNotEmpty()
+            binding.tagRow.isVisible = safeTags.isNotEmpty()
             if (safeTags.isEmpty()) {
                 binding.chipGroupTags.removeAllViews()
                 lastTagsKey = null
@@ -623,21 +629,41 @@ class VideoDetailHeaderAdapter(
             }
         }
 
-        private fun applyCoverContainerRatio(usePosterCover: Boolean) {
-            val params = binding.clCoverContainer.layoutParams as? ConstraintLayout.LayoutParams ?: return
-            val targetRatio = if (usePosterCover) "9:16" else "16:9"
-            val targetWidthPx =
-                binding.root.resources.getDimensionPixelSize(
-                    if (usePosterCover) {
-                        blbl.cat3399.R.dimen.video_detail_header_cover_width_poster
-                    } else {
-                        blbl.cat3399.R.dimen.video_detail_header_cover_width
-                    },
-                )
-            if (params.dimensionRatio == targetRatio && params.width == targetWidthPx) return
-            params.dimensionRatio = targetRatio
-            params.width = targetWidthPx
-            binding.clCoverContainer.layoutParams = params
+        private fun applyCoverLayout(cinematic: Boolean) {
+            val portrait = binding.root.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+            val cover = binding.clCoverContainer.layoutParams as ConstraintLayout.LayoutParams
+            val info = binding.detailInfo.layoutParams as ConstraintLayout.LayoutParams
+            val width = when {
+                portrait -> 1f
+                cinematic -> 0.61f
+                else -> 0.43f
+            }
+            if (cover.matchConstraintPercentWidth != width) {
+                cover.matchConstraintPercentWidth = width
+                cover.dimensionRatio = if (cinematic && !portrait) "H,2.35:1" else "H,16:9"
+                binding.clCoverContainer.layoutParams = cover
+            }
+            if (portrait && info.topToBottom == ConstraintLayout.LayoutParams.UNSET) {
+                info.matchConstraintPercentWidth = 1f
+                info.topToTop = ConstraintLayout.LayoutParams.UNSET
+                info.topToBottom = binding.clCoverContainer.id
+                binding.detailInfo.layoutParams = info
+            }
+            binding.coverShade.isVisible = cinematic
+            if (cinematic && binding.coverShade.background == null) {
+                val base = ThemeColor.resolve(binding.root.context, android.R.attr.colorBackground, R.color.blbl_bg)
+                val clear = ColorUtils.setAlphaComponent(base, 0)
+                val bottom = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(base, clear, clear, clear))
+                binding.coverShade.background = if (portrait) {
+                    bottom
+                } else {
+                    val left = GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(base, ColorUtils.setAlphaComponent(base, 210), clear, clear, clear),
+                    )
+                    LayerDrawable(arrayOf(left, bottom))
+                }
+            }
         }
 
         private fun maybeAutoScrollParts(partsCards: List<VideoCard>, selectedKey: String?) {

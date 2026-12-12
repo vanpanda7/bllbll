@@ -45,6 +45,7 @@ import blbl.cat3399.core.net.PiliWebHeaders
 import blbl.cat3399.core.net.WebCookieMaintainer
 import blbl.cat3399.core.util.Format
 import blbl.cat3399.core.util.parseBangumiRedirectUrl
+import blbl.cat3399.core.util.pgcAccessBadgeTextOf
 import blbl.cat3399.proto.dm.DmSegMobileReply
 import blbl.cat3399.proto.dmview.DmWebViewReply
 import kotlinx.coroutines.Dispatchers
@@ -961,10 +962,9 @@ object BiliApi {
 
                 fun parseEpisode(ep: JSONObject): BangumiEpisode? {
                     val parsedEpId = ep.optLong("id").takeIf { it > 0 } ?: ep.optLong("ep_id").takeIf { it > 0 } ?: return null
-                    val badge =
-                        normalizeBadgeText(ep.optString("badge"))
-                            ?: normalizeBadgeText(ep.optJSONObject("badge_info")?.optString("text"))
-                            ?: normalizeBadgeText(ep.optJSONObject("badgeInfo")?.optString("text"))
+                    val badge = normalizeBadgeText(ep.optString("badge"))
+                    val badgeInfo = normalizeBadgeText(ep.optJSONObject("badge_info")?.optString("text"))
+                    val legacyInfo = normalizeBadgeText(ep.optJSONObject("badgeInfo")?.optString("text"))
                     return BangumiEpisode(
                         epId = parsedEpId,
                         aid = ep.optLong("aid").takeIf { it > 0 } ?: ep.optLong("avid").takeIf { it > 0 },
@@ -973,7 +973,7 @@ object BiliApi {
                         title = ep.optString("title", ""),
                         longTitle = ep.optString("long_title", ""),
                         coverUrl = ep.optString("cover").takeIf { it.isNotBlank() },
-                        badge = badge,
+                        badge = pgcAccessBadgeTextOf(badge, badgeInfo, legacyInfo) ?: badge ?: badgeInfo ?: legacyInfo,
                     )
                 }
 
@@ -1072,6 +1072,14 @@ object BiliApi {
             progressLastEpId = progressLastEpId,
             progressLastTimeSec = rawUserLastTime,
             isFollowed = isFollowed,
+            bannerUrl =
+                sequenceOf("horizontal_cover_16_9", "horizontal_cover", "bkg_cover")
+                    .map { result.optString(it).trim() }
+                    .firstOrNull { it.startsWith("https://") || it.startsWith("http://") || it.startsWith("//") },
+            typeName = pgcSeasonTypeName(result.optInt("type")) ?: normalizeBadgeText(result.optString("season_type_name")),
+            releaseYear = result.optJSONObject("publish")?.optString("pub_time")?.take(4)
+                ?.takeIf { it.toIntOrNull() in 1800..2200 },
+            area = normalizeBadgeText(result.optJSONArray("areas")?.optJSONObject(0)?.optString("name")),
         )
     }
 
@@ -1105,6 +1113,7 @@ object BiliApi {
         val texts =
             buildList {
                 add(normalizeBadgeText(normalizedBadge))
+                add(normalizeBadgeText(ep.optString("badge")))
                 add(normalizeBadgeText(ep.optJSONObject("badge_info")?.optString("text")))
                 add(normalizeBadgeText(ep.optJSONObject("badgeInfo")?.optString("text")))
                 add(ep.optString("show_title"))

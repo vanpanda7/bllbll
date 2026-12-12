@@ -22,7 +22,7 @@ fun TabLayout.enableDpadTabFocus(
         val tabView = tabStrip.getChildAt(i)
         tabView.isFocusable = true
         tabView.isClickable = true
-        tabView.stateListAnimator = AnimatorInflater.loadStateListAnimator(context, R.animator.blbl_focus_scale)
+        tabView.stateListAnimator = AnimatorInflater.loadStateListAnimator(context, R.animator.blbl_browse_focus)
         tabView.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) return@setOnFocusChangeListener
             if (selectOnFocusProvider() && selectedTabPosition != index) {

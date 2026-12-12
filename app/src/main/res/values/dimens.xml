@@ -4,40 +4,50 @@
     <dimen name="splash_logo_height">186dp</dimen>
 
     <!-- Sidebar (baseline 1080p@1.5) -->
-    <dimen name="sidebar_width">77dp</dimen>
+    <dimen name="sidebar_width">92dp</dimen>
     <dimen name="sidebar_user_size">48dp</dimen>
     <dimen name="sidebar_user_margin_top">12dp</dimen>
     <dimen name="sidebar_login_size">56dp</dimen>
     <dimen name="sidebar_login_margin_top">12dp</dimen>
     <dimen name="sidebar_login_text_size">16sp</dimen>
-    <dimen name="sidebar_nav_margin_top">16dp</dimen>
+    <dimen name="sidebar_nav_margin_top">10dp</dimen>
     <dimen name="sidebar_settings_size">44dp</dimen>
     <dimen name="sidebar_settings_padding">6dp</dimen>
-    <dimen name="sidebar_main_settings_size">34dp</dimen>
-    <dimen name="sidebar_main_settings_padding">4.5dp</dimen>
-    <dimen name="sidebar_settings_margin_bottom">12dp</dimen>
+    <dimen name="sidebar_main_settings_size">64dp</dimen>
+    <dimen name="sidebar_main_settings_padding">0dp</dimen>
+    <dimen name="sidebar_settings_margin_bottom">6dp</dimen>
 
     <!-- Sidebar nav item -->
     <dimen name="sidebar_nav_card_margin_v">2dp</dimen>
     <dimen name="sidebar_nav_card_margin_h">6dp</dimen>
-    <dimen name="sidebar_nav_container_padding_v">8dp</dimen>
-    <dimen name="sidebar_nav_icon_size">32dp</dimen>
-    <dimen name="sidebar_nav_label_margin_top">4dp</dimen>
-    <dimen name="sidebar_nav_label_text_size">14sp</dimen>
+    <dimen name="sidebar_nav_container_padding_v">4dp</dimen>
+    <dimen name="sidebar_nav_icon_size">29dp</dimen>
+    <dimen name="sidebar_nav_label_margin_top">1dp</dimen>
+    <dimen name="sidebar_nav_label_text_size">15sp</dimen>
     <dimen name="sidebar_nav_item_height_default">48dp</dimen>
     <dimen name="sidebar_nav_item_height_selected">84dp</dimen>
-    <dimen name="sidebar_nav_item_height_labeled">72dp</dimen>
+    <dimen name="sidebar_nav_item_height_labeled">65dp</dimen>
 
     <!-- Video card -->
-    <dimen name="video_card_margin">8dp</dimen>
+    <dimen name="browse_cover_radius">12dp</dimen>
+    <dimen name="browse_cover_stroke">3dp</dimen>
+    <dimen name="poster_title_size">19sp</dimen>
+    <dimen name="poster_detail_size">15sp</dimen>
+    <dimen name="compact_video_title_size">16sp</dimen>
+    <dimen name="compact_video_subtitle_size">13sp</dimen>
+    <dimen name="video_card_margin">10dp</dimen>
+    <dimen name="video_card_caption_inset">13dp</dimen>
+    <dimen name="video_card_title_offset">-34dp</dimen>
+    <dimen name="compact_video_title_offset">-20dp</dimen>
+    <dimen name="video_card_fade_height">94dp</dimen>
     <dimen name="video_card_text_margin">10dp</dimen>
     <dimen name="video_card_duration_text_size">14sp</dimen>
     <dimen name="video_card_duration_padding_h">8dp</dimen>
     <dimen name="video_card_duration_padding_v">3dp</dimen>
     <dimen name="video_card_stat_icon_size">18dp</dimen>
     <dimen name="video_card_stat_text_size">14sp</dimen>
-    <dimen name="video_card_title_text_size">18sp</dimen>
-    <dimen name="video_card_subtitle_text_size">14sp</dimen>
+    <dimen name="video_card_title_text_size">20sp</dimen>
+    <dimen name="video_card_subtitle_text_size">15sp</dimen>
     <dimen name="video_card_progress_bar_height">2.5dp</dimen>
     <dimen name="video_card_progress_bar_radius">1.2dp</dimen>
     <dimen name="video_card_action_button_height">56dp</dimen>
@@ -56,10 +66,6 @@
     <dimen name="player_sponsor_submit_timeline_height">62dp</dimen>
     <dimen name="player_sponsor_submit_button_min_width">124dp</dimen>
     <dimen name="player_sponsor_submit_button_height">44dp</dimen>
-
-    <!-- Video detail: header -->
-    <dimen name="video_detail_header_cover_width">480dp</dimen>
-    <dimen name="video_detail_header_cover_width_poster">220dp</dimen>
 
     <!-- Video detail: horizontal card section -->
     <dimen name="video_detail_section_card_width">260dp</dimen>
@@ -92,7 +98,7 @@
     <dimen name="following_grid_sign_text_size">14sp</dimen>
 
     <!-- Search: history/suggest/hot list -->
-    <dimen name="search_suggest_margin_bottom">14dp</dimen>
+    <dimen name="search_suggest_margin_bottom">10dp</dimen>
     <dimen name="search_suggest_padding_h">18dp</dimen>
     <dimen name="search_suggest_padding_v">14dp</dimen>
     <dimen name="search_suggest_text_size">18sp</dimen>
@@ -102,13 +108,13 @@
     <!-- Settings: right-side focused rows need enough paint budget for focus scale. -->
     <dimen name="settings_content_padding_h">20dp</dimen>
     <dimen name="settings_content_padding_v">16dp</dimen>
-    <dimen name="settings_right_content_padding_top">84dp</dimen>
+    <dimen name="settings_right_content_padding_top">16dp</dimen>
     <dimen name="settings_entry_focus_margin_h">10dp</dimen>
-    <dimen name="settings_entry_margin_bottom">14dp</dimen>
+    <dimen name="settings_entry_margin_bottom">10dp</dimen>
 
-    <dimen name="search_hot_margin_bottom">14dp</dimen>
-    <dimen name="search_hot_padding_h">18dp</dimen>
-    <dimen name="search_hot_padding_v">14dp</dimen>
+    <dimen name="search_hot_margin_bottom">6dp</dimen>
+    <dimen name="search_hot_padding_h">6dp</dimen>
+    <dimen name="search_hot_padding_v">12dp</dimen>
     <dimen name="search_hot_icon_size">22dp</dimen>
     <dimen name="search_hot_icon_margin_end">12dp</dimen>
     <dimen name="search_hot_text_size">18sp</dimen>
@@ -208,8 +214,8 @@
     <dimen name="player_comments_hint_padding">16dp</dimen>
     <dimen name="player_comments_hint_text_size">14sp</dimen>
 
-    <dimen name="player_info_tab_text_size">18sp</dimen>
-    <dimen name="player_info_tab_gap">24dp</dimen>
+    <dimen name="player_info_tab_text_size">20sp</dimen>
+    <dimen name="player_info_tab_gap">22dp</dimen>
     <dimen name="player_info_avatar_size">42dp</dimen>
     <dimen name="player_info_follow_min_width">76dp</dimen>
     <dimen name="player_info_follow_padding_h">14dp</dimen>
@@ -225,7 +231,7 @@
     <dimen name="player_info_action_padding_h">12dp</dimen>
     <dimen name="player_info_action_padding_v">10dp</dimen>
     <dimen name="player_info_recommend_row_gap">8dp</dimen>
-    <dimen name="player_info_recommend_item_padding">10dp</dimen>
+    <dimen name="player_info_recommend_item_padding">12dp</dimen>
     <dimen name="player_info_recommend_cover_width">120dp</dimen>
     <dimen name="player_info_recommend_cover_height">68dp</dimen>
     <dimen name="player_info_shelf_card_width">138dp</dimen>
@@ -272,10 +278,10 @@
     <dimen name="player_comment_meta_text_size">12sp</dimen>
 
     <!-- Player: settings panel item -->
-    <dimen name="player_setting_item_margin_bottom">4dp</dimen>
-    <dimen name="player_setting_item_corner_radius">8dp</dimen>
-    <dimen name="player_setting_item_stroke_width">1dp</dimen>
-    <dimen name="player_setting_item_padding">18dp</dimen>
+    <dimen name="player_setting_item_margin_bottom">8dp</dimen>
+    <dimen name="player_setting_item_corner_radius">12dp</dimen>
+    <dimen name="player_setting_item_stroke_width">2dp</dimen>
+    <dimen name="player_setting_item_padding">16dp</dimen>
     <dimen name="player_setting_item_title_text_size">18sp</dimen>
     <dimen name="player_setting_item_subtitle_text_size">15sp</dimen>
     <dimen name="player_setting_item_subtitle_margin_start">16dp</dimen>

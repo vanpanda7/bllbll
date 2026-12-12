@@ -7,9 +7,9 @@
     android:layout_marginBottom="@dimen/search_suggest_margin_bottom"
     android:clickable="true"
     android:focusable="true"
-    android:stateListAnimator="@animator/blbl_focus_scale"
+    android:stateListAnimator="@animator/blbl_browse_focus"
     app:cardBackgroundColor="?attr/colorSurface"
-    app:cardCornerRadius="18dp"
+    app:cardCornerRadius="12dp"
     app:cardElevation="0dp"
     app:strokeColor="?attr/blblFocusStrokeColor"
     app:strokeWidth="2dp">
@@ -22,7 +22,6 @@
         android:maxLines="1"
         android:paddingHorizontal="@dimen/search_suggest_padding_h"
         android:paddingVertical="@dimen/search_suggest_padding_v"
-        android:text="suggest"
         android:textColor="?attr/colorOnSurface"
         android:textSize="@dimen/search_suggest_text_size" />
 </com.google.android.material.card.MaterialCardView>

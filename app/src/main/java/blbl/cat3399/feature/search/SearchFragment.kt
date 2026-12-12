@@ -1,23 +1,30 @@
 package blbl.cat3399.feature.search
 
-import android.os.Bundle
+import android.app.Activity
 import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import blbl.cat3399.R
 import blbl.cat3399.core.log.AppLog
 import blbl.cat3399.core.model.BangumiSeason
+import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.ui.FocusTreeUtils
+import blbl.cat3399.core.ui.MainKeyHandler
+import blbl.cat3399.core.ui.TabContentSwitchFocusHost
 import blbl.cat3399.databinding.FragmentSearchBinding
 import blbl.cat3399.feature.my.BangumiDetailActivity
+import blbl.cat3399.feature.risk.GaiaVgateActivity
 import blbl.cat3399.feature.video.removeVideoCardAndRestoreFocus
 import blbl.cat3399.ui.BackPressHandler
 import blbl.cat3399.ui.RefreshKeyHandler
 import blbl.cat3399.ui.SidebarFocusHost
 
-class SearchFragment : Fragment(), BackPressHandler, RefreshKeyHandler {
+class SearchFragment : Fragment(), BackPressHandler, RefreshKeyHandler, MainKeyHandler, TabContentSwitchFocusHost {
     private var _binding: FragmentSearchBinding? = null
     private val binding get() = _binding!!
 
@@ -25,6 +32,21 @@ class SearchFragment : Fragment(), BackPressHandler, RefreshKeyHandler {
     private lateinit var adapters: SearchAdapters
     private var renderer: SearchRenderer? = null
     private var interactor: SearchInteractor? = null
+    private val verification = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val token = result.data?.getStringExtra(GaiaVgateActivity.EXTRA_GAIA_VTOKEN)?.trim().orEmpty()
+        if (token.isEmpty()) return@registerForActivityResult
+        BiliClient.cookies.upsertGaiaVtokenCookie(token)
+        if (state.resultsVisible) interactor?.resetAndLoad()
+    }
+
+    internal fun openVerification(voucher: String) {
+        if (!isResumed || !state.resultsVisible) return
+        verification.launch(
+            Intent(requireContext(), GaiaVgateActivity::class.java)
+                .putExtra(GaiaVgateActivity.EXTRA_V_VOUCHER, voucher),
+        )
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentSearchBinding.inflate(inflater, container, false)
@@ -62,7 +84,7 @@ class SearchFragment : Fragment(), BackPressHandler, RefreshKeyHandler {
         val r = renderer ?: return false
         val resultsVisible = b.panelResults.visibility == View.VISIBLE
         val focused = activity?.currentFocus
-        if (focused == null || !FocusTreeUtils.isDescendantOf(focused, b.root)) return false
+        if (focused != null && !FocusTreeUtils.isDescendantOf(focused, b.root)) return false
         AppLog.d("Back", "SearchFragment handleBackPressed resultsVisible=$resultsVisible")
         return if (resultsVisible) {
             r.showInput()
@@ -74,10 +96,49 @@ class SearchFragment : Fragment(), BackPressHandler, RefreshKeyHandler {
         }
     }
 
+    override fun requestFocusCurrentPagePrimaryItemFromContentSwitch(): Boolean {
+        val r = renderer ?: return false
+        if (r.isResultsVisible()) return r.requestFocusResultsContentFromContentSwitch()
+        r.focusFirstKey()
+        return true
+    }
+
+    override fun handleMainKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isResumed || event.action != KeyEvent.ACTION_DOWN) return false
+        val r = renderer ?: return false
+        val actions = interactor ?: return false
+        if (keyCode == KeyEvent.KEYCODE_SEARCH) {
+            if (r.isResultsVisible() || !binding.root.hasFocus()) {
+                r.showInput()
+                r.focusFirstKey()
+            } else if (state.query.isNotBlank()) {
+                actions.performSearch()
+            } else {
+                r.focusFirstKey()
+            }
+            return true
+        }
+        // Preserve the editor's native cursor, deletion and IME behavior.
+        if (r.isResultsVisible() || binding.tvQuery.hasFocus()) return false
+        when (keyCode) {
+            KeyEvent.KEYCODE_DEL -> actions.backspace()
+            KeyEvent.KEYCODE_CLEAR -> actions.setQuery("")
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ->
+                if (event.repeatCount == 0) actions.onKeyClicked((keyCode - KeyEvent.KEYCODE_0).toString())
+            else -> return false
+        }
+        return true
+    }
+
     override fun onResume() {
         super.onResume()
         renderer?.onResume()
-        interactor?.renderInputPanelFromState()
+        if (!state.resultsVisible) interactor?.renderInputPanelFromState()
+    }
+
+    override fun onPause() {
+        interactor?.cancelSuggestions()
+        super.onPause()
     }
 
     override fun onHiddenChanged(hidden: Boolean) {

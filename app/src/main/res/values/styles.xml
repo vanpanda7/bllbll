@@ -74,7 +74,8 @@
     </style>
 
     <style name="TextAppearance.Blbl.Tab" parent="TextAppearance.MaterialComponents.Button">
-        <item name="android:textSize">21sp</item>
+        <item name="android:textSize">25sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="Widget.Blbl.TabLayout" parent="Widget.MaterialComponents.TabLayout">
@@ -82,11 +83,18 @@
         <item name="tabIndicator">@drawable/blbl_tab_indicator</item>
         <item name="tabIndicatorColor">?attr/blblAccent</item>
         <item name="tabIndicatorFullWidth">false</item>
-        <item name="tabBackground">?attr/blblFocusBgRound</item>
+        <item name="android:minHeight">60dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="tabMode">scrollable</item>
+        <item name="tabGravity">start</item>
+        <item name="tabMinWidth">0dp</item>
+        <item name="tabPaddingStart">20dp</item>
+        <item name="tabPaddingEnd">20dp</item>
+        <item name="tabBackground">@drawable/blbl_tab_focus</item>
         <item name="tabSelectedTextColor">?attr/blblOnPageBackdrop</item>
         <item name="tabTextColor">?attr/blblOnPageBackdropSecondary</item>
         <item name="tabPaddingTop">4dp</item>
-        <item name="tabPaddingBottom">2dp</item>
+        <item name="tabPaddingBottom">4dp</item>
     </style>
 
     <!-- Player OSD sizing overlay: baseline values (scaled at runtime by userScale + autoScale). -->
@@ -96,5 +104,37 @@
         <item name="playerOsdPadNormal">@dimen/player_osd_pad_normal</item>
         <item name="playerOsdPadSmall">@dimen/player_osd_pad_small</item>
         <item name="playerOsdGap">@dimen/player_osd_gap</item>
+    </style>
+
+    <style name="BlblSearchHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/blblOnPageBackdrop</item>
+    </style>
+
+    <style name="ShapeAppearanceOverlay.Blbl.ShelfCover" parent="">
+        <item name="cornerSize">8dp</item>
+    </style>
+    <style name="PlayerQuickSetting">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">46dp</item>
+        <item name="android:layout_marginEnd">7dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">7dp</item>
+        <item name="android:drawableEnd">@drawable/ic_chevron_down</item>
+        <item name="android:drawablePadding">2dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/bg_player_quick_setting</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textStyle">bold</item>
     </style>
 </resources>

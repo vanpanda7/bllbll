@@ -10,6 +10,7 @@ import blbl.cat3399.R
 import blbl.cat3399.core.log.AppLog
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.prefs.AppPrefs
+import blbl.cat3399.core.ui.popup.PopupHost
 import blbl.cat3399.feature.player.engine.BlblPlayerEngine
 import blbl.cat3399.feature.player.engine.PlayerEngineKind
 import java.util.Locale
@@ -278,8 +279,11 @@ internal fun PlayerActivity.restartAutoHideTimer() {
     if (!exo.isPlaying) return
     val token = lastInteractionAtMs
     autoHideJob = lifecycleScope.launch {
-        delay(PlayerActivity.AUTO_HIDE_MS)
-        if (token != lastInteractionAtMs) return@launch
+        // Keep the originating control available for focus restoration while a dialog is open.
+        do {
+            delay(PlayerActivity.AUTO_HIDE_MS)
+            if (token != lastInteractionAtMs) return@launch
+        } while (PopupHost.peek(this@restartAutoHideTimer)?.hasModalView() == true)
         setControlsVisible(false)
     }
 }

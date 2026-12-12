@@ -2,19 +2,20 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
-    android:layout_height="44dp"
-    android:layout_marginHorizontal="4dp"
-    android:layout_marginVertical="6dp"
+    android:layout_height="42dp"
+    android:layout_marginHorizontal="6dp"
+    android:layout_marginTop="12dp"
+    android:layout_marginBottom="6dp"
     android:clickable="true"
     android:focusable="true"
-    android:stateListAnimator="@animator/blbl_focus_scale"
+    android:stateListAnimator="@animator/blbl_browse_focus"
     app:cardBackgroundColor="?attr/colorSurface"
     app:cardCornerRadius="22dp"
     app:cardElevation="0dp"
     app:strokeColor="?attr/blblFocusStrokeColor"
     app:strokeWidth="2dp">
 
-    <TextView
+    <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tv_label"
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
@@ -22,5 +23,8 @@
         android:includeFontPadding="false"
         android:paddingHorizontal="18dp"
         android:textColor="?attr/colorOnSurface"
-        android:textSize="15sp" />
+        android:textSize="17sp"
+        android:drawablePadding="6dp"
+        app:drawableEndCompat="@drawable/ic_chevron_down"
+        app:drawableTint="?attr/colorOnSurface" />
 </com.google.android.material.card.MaterialCardView>

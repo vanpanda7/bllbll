@@ -46,6 +46,16 @@ object ImageUrl {
         return resized(url, suffix)
     }
 
+    /** One landscape image for the detail header, respecting the user's quality choice. */
+    fun detailCover(url: String?): String? {
+        val suffix = when (imageQuality()) {
+            "small" -> "@640w_360h_1c.webp"
+            "large" -> "@1280w_720h_1c.webp"
+            else -> "@960w_540h_1c.webp"
+        }
+        return resized(url, suffix)
+    }
+
     fun poster(url: String?): String? {
         val suffix = when (imageQuality()) {
             "small" -> "@240w_340h_1c.webp"

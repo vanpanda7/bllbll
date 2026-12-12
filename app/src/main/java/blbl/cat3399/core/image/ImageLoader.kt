@@ -9,6 +9,7 @@ import blbl.cat3399.R
 import blbl.cat3399.core.log.AppLog
 import blbl.cat3399.core.net.BiliClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +34,7 @@ object ImageLoader {
     private val placeholder = ColorDrawable(0xFF2A2A2A.toInt())
     private val inFlight = WeakHashMap<ImageView, Job>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val requests = SharedImageRequests<Bitmap?>(scope)
 
     private val cache = object : LruCache<String, Bitmap>(maxCacheBytes()) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -78,16 +80,18 @@ object ImageLoader {
         if (view.drawable !== placeholder) view.setImageDrawable(placeholder)
         val job = scope.launch {
             try {
-                val bytes = withContext(Dispatchers.IO) { BiliClient.getBytes(normalized) }
-                val bmp = withContext(Dispatchers.Default) { decodeSampled(bytes, targetPx) }
-                if (bmp != null) {
-                    cache.put(cacheKey, bmp)
-                    if ((view.getTag(R.id.tag_image_loader_url) as? String) == normalized) {
-                        view.setImageBitmap(bmp)
-                    }
+                val bmp = requests.load(cacheKey) {
+                    val bytes = BiliClient.getBytes(normalized)
+                    withContext(Dispatchers.Default) { decodeSampled(bytes, targetPx) }
+                        ?.also { cache.put(cacheKey, it) }
                 }
+                if (bmp != null && view.getTag(R.id.tag_image_loader_url) == normalized) {
+                    view.setImageBitmap(bmp)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
-                AppLog.w(TAG, "load failed url=$normalized", t)
+                AppLog.w(TAG, "load failed", t)
             }
         }
         inFlight[view] = job

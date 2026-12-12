@@ -8,7 +8,7 @@
     android:layout_marginHorizontal="@dimen/sidebar_nav_card_margin_h"
     android:clickable="true"
     android:focusable="true"
-    android:stateListAnimator="@animator/blbl_focus_scale"
+    android:stateListAnimator="@animator/blbl_browse_focus"
     app:cardBackgroundColor="@android:color/transparent"
     app:cardCornerRadius="10dp"
     app:cardElevation="0dp"
@@ -18,8 +18,9 @@
     <LinearLayout
         android:id="@+id/container"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:gravity="center"
+        android:duplicateParentState="true"
         android:orientation="vertical"
         android:paddingVertical="@dimen/sidebar_nav_container_padding_v">
 
@@ -27,7 +28,7 @@
             android:id="@+id/iv_icon"
             android:layout_width="@dimen/sidebar_nav_icon_size"
             android:layout_height="@dimen/sidebar_nav_icon_size"
-            android:contentDescription="@string/app_name" />
+            android:importantForAccessibility="no" />
 
         <TextView
             android:id="@+id/tv_label"
@@ -36,7 +37,9 @@
             android:layout_marginTop="@dimen/sidebar_nav_label_margin_top"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="?attr/blblOnPageBackdrop"
+            android:duplicateParentState="true"
+            android:includeFontPadding="false"
+            android:textColor="@color/blbl_nav_label"
             android:textSize="@dimen/sidebar_nav_label_text_size"
             android:visibility="gone" />
     </LinearLayout>

@@ -7,9 +7,9 @@
     android:layout_marginBottom="@dimen/search_hot_margin_bottom"
     android:clickable="true"
     android:focusable="true"
-    android:stateListAnimator="@animator/blbl_focus_scale"
-    app:cardBackgroundColor="?attr/colorSurface"
-    app:cardCornerRadius="18dp"
+    android:stateListAnimator="@animator/blbl_browse_focus"
+    app:cardBackgroundColor="@color/blbl_settings_left_card_bg"
+    app:cardCornerRadius="12dp"
     app:cardElevation="0dp"
     app:strokeColor="?attr/blblFocusStrokeColor"
     app:strokeWidth="2dp">
@@ -23,14 +23,16 @@
         android:paddingHorizontal="@dimen/search_hot_padding_h"
         android:paddingVertical="@dimen/search_hot_padding_v">
 
-        <ImageView
-            android:id="@+id/iv_icon"
-            android:layout_width="@dimen/search_hot_icon_size"
-            android:layout_height="@dimen/search_hot_icon_size"
-            android:layout_marginEnd="@dimen/search_hot_icon_margin_end"
-            android:contentDescription="@string/tab_search"
-            android:src="@drawable/ic_hot_fire"
-            app:tint="?android:attr/textColorSecondary" />
+        <TextView
+            android:id="@+id/tv_rank"
+            android:layout_width="30dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:textColor="@color/blbl_nav_label"
+            android:textSize="19sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_keyword"
@@ -39,8 +41,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="hot"
-            android:textColor="?attr/colorOnSurface"
+            android:textColor="?attr/blblOnPageBackdrop"
             android:textSize="@dimen/search_hot_text_size" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

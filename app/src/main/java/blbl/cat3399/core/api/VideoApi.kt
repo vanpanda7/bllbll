@@ -601,6 +601,7 @@ internal object VideoApi {
                 fallback = { requestDmSeg(cid = cid, segmentIndex = segmentIndex, includeCookie = false) },
             )
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             AppLog.w(TAG, "dmSeg failed cid=$cid seg=$segmentIndex", t)
             throw t
         }

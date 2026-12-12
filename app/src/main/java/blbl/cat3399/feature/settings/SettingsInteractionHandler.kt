@@ -66,7 +66,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Cookie
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
@@ -114,7 +113,7 @@ class SettingsInteractionHandler(
         val token =
             result.data?.getStringExtra(GaiaVgateActivity.EXTRA_GAIA_VTOKEN)?.trim()?.takeIf { it.isNotBlank() }
                 ?: return
-        upsertGaiaVtokenCookie(token)
+        BiliClient.cookies.upsertGaiaVtokenCookie(token)
         val prefs = BiliClient.prefs
         prefs.gaiaVgateVVoucher = null
         prefs.gaiaVgateVVoucherSavedAtMs = -1L
@@ -720,10 +719,13 @@ class SettingsInteractionHandler(
                 renderer.refreshSection(entry.id)
             }
 
+            SettingId.Backdrop -> activity.showBackdropSettings()
+
             SettingId.ThemePreset -> {
                 val options =
                     listOf(
                         blbl.cat3399.core.prefs.AppPrefs.THEME_PRESET_DEFAULT to "默认",
+                        AppPrefs.THEME_PRESET_MINT to "深色薄荷",
                         blbl.cat3399.core.prefs.AppPrefs.THEME_PRESET_TV_PINK to "小电视粉",
                         blbl.cat3399.core.prefs.AppPrefs.THEME_PRESET_TV_PINK_ILLUSTRATION to "经典",
                     )
@@ -987,18 +989,31 @@ class SettingsInteractionHandler(
                 }
             }
 
-            SettingId.GridSpanCount -> {
-                val options = listOf("1", "2", "3", "4", "5", "6")
-                showChoiceDialog(
-                    title = "每行卡片数量",
-                    items = options,
-                    current = SettingsText.gridSpanText(prefs.gridSpanCount),
-                ) { selected ->
-                    prefs.gridSpanCount = (selected.toIntOrNull() ?: 4).coerceIn(1, 6)
+            SettingId.GridSpanCount,
+            SettingId.DynamicGridSpanCount,
+            SettingId.PgcGridSpanCount,
+            -> {
+                val current = when (entry.id) {
+                    SettingId.PgcGridSpanCount -> prefs.pgcGridSpanCount
+                    SettingId.DynamicGridSpanCount -> prefs.dynamicGridSpanCount
+                    else -> prefs.gridSpanCount
+                }
+                val columns = (1..6).toList()
+                AppPopup.singleChoice(
+                    context = activity,
+                    title = entry.title,
+                    items = columns.map { SettingsText.gridSpanText(it, poster = entry.id == SettingId.PgcGridSpanCount) },
+                    checkedIndex = columns.indexOf(current).coerceAtLeast(0),
+                ) { index, _ ->
+                    val span = columns[index]
+                    when (entry.id) {
+                        SettingId.PgcGridSpanCount -> prefs.pgcGridSpanCount = span
+                        SettingId.DynamicGridSpanCount -> prefs.dynamicGridSpanCount = span
+                        else -> prefs.gridSpanCount = span
+                    }
                     renderer.refreshSection(entry.id)
                 }
             }
-
             SettingId.PortraitGridSpanCount -> {
                 val auto = "自动（沿用每行卡片数量）"
                 val options = listOf(auto) + (1..6).map { it.toString() }
@@ -1009,30 +1024,6 @@ class SettingsInteractionHandler(
                 ) { selected ->
                     prefs.portraitGridSpanCount = if (selected == auto) 0 else (selected.toIntOrNull() ?: 0)
                     AppToast.show(activity, "竖屏列数：$selected")
-                    renderer.refreshSection(entry.id)
-                }
-            }
-
-            SettingId.DynamicGridSpanCount -> {
-                val options = listOf("1", "2", "3", "4", "5", "6")
-                showChoiceDialog(
-                    title = "动态页每行卡片数量",
-                    items = options,
-                    current = SettingsText.gridSpanText(prefs.dynamicGridSpanCount),
-                ) { selected ->
-                    prefs.dynamicGridSpanCount = (selected.toIntOrNull() ?: 3).coerceIn(1, 6)
-                    renderer.refreshSection(entry.id)
-                }
-            }
-
-            SettingId.PgcGridSpanCount -> {
-                val options = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9")
-                showChoiceDialog(
-                    title = "番剧/电视剧每行卡片数量",
-                    items = options,
-                    current = SettingsText.gridSpanText(prefs.pgcGridSpanCount),
-                ) { selected ->
-                    prefs.pgcGridSpanCount = (selected.toIntOrNull() ?: 6).coerceIn(1, 6)
                     renderer.refreshSection(entry.id)
                 }
             }
@@ -1706,7 +1697,7 @@ class SettingsInteractionHandler(
         }
     }
 
-    private fun restartToMain() {
+    fun restartToMain() {
         val intent =
             Intent(activity, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -2953,20 +2944,6 @@ class SettingsInteractionHandler(
         }
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         AppToast.show(activity, toastText ?: "已复制：$text")
-    }
-
-    private fun upsertGaiaVtokenCookie(token: String) {
-        val expiresAt = System.currentTimeMillis() + 12 * 60 * 60 * 1000L
-        val cookie =
-            Cookie.Builder()
-                .name("x-bili-gaia-vtoken")
-                .value(token)
-                .domain("bilibili.com")
-                .path("/")
-                .expiresAt(expiresAt)
-                .secure()
-                .build()
-        BiliClient.cookies.upsert(cookie)
     }
 
     private fun showGaiaVgateDialog(sectionIndex: Int, focusId: SettingId) {

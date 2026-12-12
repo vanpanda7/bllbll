@@ -3,22 +3,30 @@ package blbl.cat3399.core.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Resources
 import blbl.cat3399.R
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.prefs.AppPrefs
 import blbl.cat3399.feature.live.LivePlayerActivity
 import blbl.cat3399.feature.player.PlayerActivity
+import blbl.cat3399.ui.MainActivity
 
 object ThemePresets {
     data class Spec(
         val baseThemeRes: Int,
         val overlayRes: Int? = null,
-    )
+        val transparentPages: Boolean = false,
+    ) {
+        fun applyOverlays(theme: Resources.Theme) {
+            overlayRes?.let { theme.applyStyle(it, true) }
+            if (transparentPages) theme.applyStyle(R.style.ThemeOverlay_Blbl_TransparentPages, true)
+        }
+    }
 
     fun applyTo(activity: Activity) {
         val spec = resolve(activity)
         activity.setTheme(spec.baseThemeRes)
-        spec.overlayRes?.let { activity.theme.applyStyle(it, true) }
+        spec.applyOverlays(activity.theme)
     }
 
     fun resolve(context: Context): Spec {
@@ -33,7 +41,9 @@ object ThemePresets {
                 runCatching { BiliClient.prefs.themePreset }.getOrNull(),
             )
 
-        return when (preset) {
+        val spec = when (preset) {
+            AppPrefs.THEME_PRESET_MINT -> Spec(baseThemeRes = R.style.Theme_Blbl_Base_Mint)
+
             AppPrefs.THEME_PRESET_TV_PINK ->
                 Spec(
                     baseThemeRes = R.style.Theme_Blbl_Base_PinkLight,
@@ -51,6 +61,12 @@ object ThemePresets {
                     baseThemeRes = R.style.Theme_Blbl_Base_Dark,
                     overlayRes = R.style.ThemeOverlay_Blbl_Accent_Violet,
                 )
+        }
+        // Only the browsing shell has a shared wallpaper behind all its fragments.
+        return if (activity is MainActivity && UserBackdrop.hasImage(activity)) {
+            spec.copy(transparentPages = true)
+        } else {
+            spec
         }
     }
 

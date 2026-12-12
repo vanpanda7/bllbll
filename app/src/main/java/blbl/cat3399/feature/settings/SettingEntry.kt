@@ -11,6 +11,7 @@ enum class SettingId(
     // 通用设置
     ImageQuality("image_quality"),
     ThemePreset("theme_preset"),
+    Backdrop("backdrop"),
     ApiSource("api_source"),
     UserAgent("user_agent"),
     Ipv4OnlyEnabled("ipv4_only_enabled"),

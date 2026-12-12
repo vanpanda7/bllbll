@@ -47,4 +47,8 @@ data class BangumiSeasonDetail(
     val progressLastEpId: Long?,
     val progressLastTimeSec: Long?,
     val isFollowed: Boolean?,
+    val bannerUrl: String? = null,
+    val typeName: String? = null,
+    val releaseYear: String? = null,
+    val area: String? = null,
 )

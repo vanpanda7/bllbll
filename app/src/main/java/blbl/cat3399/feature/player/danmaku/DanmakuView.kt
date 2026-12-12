@@ -106,6 +106,7 @@ class DanmakuView @JvmOverloads constructor(
         debugEnabled = enabled
         debugStats.reset()
         player.setDebugEnabled(enabled)
+        if (enabled && isAttachedToWindow) startPerfLoggingIfNeeded() else stopPerfLogging()
     }
 
     fun getDebugStats(): DebugStats {
@@ -262,7 +263,7 @@ class DanmakuView @JvmOverloads constructor(
     }
 
     private fun startPerfLoggingIfNeeded() {
-        if (perfLogPosted) return
+        if (!debugEnabled || perfLogPosted) return
         perfLogPosted = true
         perfLastLogAtUptimeMs = 0L
         perfFramesSinceLog = 0

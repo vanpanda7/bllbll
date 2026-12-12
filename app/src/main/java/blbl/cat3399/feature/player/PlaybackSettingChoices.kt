@@ -11,6 +11,11 @@ internal object PlaybackSettingChoices {
     val audioTrackIds: List<Int> = listOf(30251, 30250, 30280, 30232, 30216)
     val playbackSpeeds: List<Float> = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f, 2.75f)
     val extendedPlaybackSpeeds: List<Float> = playbackSpeeds + listOf(3.0f, 4.0f)
+
+    // A custom shortcut or restored session can select a speed outside the default list.
+    fun playbackSpeedsFor(current: Float): List<Float> =
+        if (current in playbackSpeeds) playbackSpeeds else (playbackSpeeds + current).sorted()
+
     val subtitleTextSizes: List<Int> = (10..60 step 2).toList()
     val subtitleBottomPaddingPercents: List<Int> = (0..30 step 2).toList()
 
@@ -25,7 +30,9 @@ internal object PlaybackSettingChoices {
     val danmakuTextSizes: List<Int> = subtitleTextSizes
     val danmakuAreas: List<Pair<Float, String>> = AppPrefs.DANMAKU_AREA_OPTIONS.map { it to "${(it * 100f).roundToInt()}%" }
     val danmakuStrokeWidths: List<Int> = listOf(0, 2, 4, 6)
-    val danmakuFontWeights: List<DanmakuFontWeight> = listOf(DanmakuFontWeight.Normal, DanmakuFontWeight.Bold)
+    val danmakuFontWeights: List<DanmakuFontWeight> by lazy {
+        listOf(DanmakuFontWeight.Normal, DanmakuFontWeight.Bold)
+    }
     val danmakuLaneDensities: List<DanmakuLaneDensity> =
         listOf(DanmakuLaneDensity.Sparse, DanmakuLaneDensity.Standard, DanmakuLaneDensity.Dense)
     val danmakuSpeeds: List<Int> = (1..10).toList()

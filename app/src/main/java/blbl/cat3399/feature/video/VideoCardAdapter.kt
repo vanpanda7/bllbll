@@ -1,12 +1,18 @@
 package blbl.cat3399.feature.video
 
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.MarginLayoutParams
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.RecyclerView
 import blbl.cat3399.R
 import blbl.cat3399.core.image.ImageLoader
@@ -16,6 +22,7 @@ import blbl.cat3399.core.ui.DpadItemKeyHandler
 import blbl.cat3399.core.ui.cloneInUserScale
 import blbl.cat3399.core.ui.setDpadItemKeyHandler
 import blbl.cat3399.core.util.Format
+import blbl.cat3399.core.util.pgcAccessBadgeColorOf
 import blbl.cat3399.databinding.ItemVideoCardBinding
 import kotlin.math.roundToInt
 
@@ -27,6 +34,7 @@ class VideoCardAdapter(
     private val fixedItemMarginDimenRes: Int? = null,
     private val stableIdKey: ((VideoCard) -> String)? = null,
     private val isSelected: ((VideoCard, Int) -> Boolean)? = null,
+    private val compact: Boolean = fixedItemWidthDimenRes != null,
 ) : RecyclerView.Adapter<VideoCardAdapter.Vh>() {
     private val items = ArrayList<VideoCard>()
     private var expandedCardStableKey: String? = null
@@ -100,8 +108,30 @@ class VideoCardAdapter(
                 parent,
                 false,
             )
+        // Match the surface beneath the image, including light themes. Reuse the fade on rebind.
+        val surface = binding.root.cardBackgroundColor.defaultColor
+        binding.vCoverFade.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(surface, 0),
+                ColorUtils.setAlphaComponent(surface, 70),
+                ColorUtils.setAlphaComponent(surface, 218),
+                surface,
+            ),
+        )
+        if (compact) {
+            val res = binding.root.resources
+            binding.tvTitle.updateLayoutParams<MarginLayoutParams> {
+                topMargin = res.getDimensionPixelOffset(R.dimen.compact_video_title_offset)
+            }
+            binding.tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.compact_video_title_size))
+            val size = res.getDimension(R.dimen.compact_video_subtitle_size)
+            binding.tvSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            binding.tvPubdate.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        }
         return Vh(
             binding = binding,
+            compact = compact,
             fixedItemWidthDimenRes = fixedItemWidthDimenRes,
             fixedItemMarginDimenRes = fixedItemMarginDimenRes,
             onItemClick = ::handleItemClick,
@@ -125,6 +155,11 @@ class VideoCardAdapter(
     }
 
     override fun getItemCount(): Int = items.size
+
+    override fun onViewRecycled(holder: Vh) {
+        holder.clearCover()
+        super.onViewRecycled(holder)
+    }
 
     private fun stableKeyFor(item: VideoCard): String = stableIdKey?.invoke(item) ?: item.stableKey()
 
@@ -272,6 +307,7 @@ class VideoCardAdapter(
 
     class Vh(
         private val binding: ItemVideoCardBinding,
+        private val compact: Boolean,
         private val fixedItemWidthDimenRes: Int?,
         private val fixedItemMarginDimenRes: Int?,
         private val onItemClick: (VideoCard, Int, Boolean) -> Unit,
@@ -286,6 +322,8 @@ class VideoCardAdapter(
         init {
             applyFixedSizing()
         }
+
+        fun clearCover() = ImageLoader.loadInto(binding.ivCover, null)
 
         fun bind(
             item: VideoCard,
@@ -307,7 +345,7 @@ class VideoCardAdapter(
             binding.tvProgressLeft.text = watchProgressUi?.labelLeft.orEmpty()
             binding.tvProgressTime.isVisible = watchProgressUi?.labelRight != null
             binding.tvProgressTime.text = watchProgressUi?.labelRight.orEmpty()
-            binding.progressWatch.isVisible = watchProgressUi != null
+            binding.progressWatch.isInvisible = watchProgressUi == null
             binding.progressWatch.progress = watchProgressUi?.progressPermille ?: 0
 
             binding.tvTitle.text = item.title
@@ -316,11 +354,9 @@ class VideoCardAdapter(
                     ?: if (item.ownerName.isBlank()) "" else "UP ${item.ownerName}"
             binding.tvSubtitle.text = subtitleText
             val pubDateText = item.pubDate?.let { Format.pubDateText(it) }.orEmpty()
-            binding.tvPubdate.text = pubDateText
             val showSubtitleRow = !isEpisodeStyleCard && (subtitleText.isNotBlank() || pubDateText.isNotBlank())
             binding.llSubtitle.isVisible = showSubtitleRow
             binding.tvSubtitle.isVisible = showSubtitleRow && subtitleText.isNotBlank()
-            binding.tvPubdate.isVisible = showSubtitleRow && pubDateText.isNotBlank()
 
             val showDuration = !isEpisodeStyleCard && watchProgressUi == null && item.durationSec > 0
             binding.tvDuration.isVisible = showDuration
@@ -331,16 +367,30 @@ class VideoCardAdapter(
             val viewCount = item.view?.takeIf { it > 0 }
             val danmakuCount = item.danmaku?.takeIf { it > 0 }
             val showStats = !isEpisodeStyleCard && watchProgressUi == null && (viewCount != null || danmakuCount != null)
-            binding.llStats.isVisible = showStats
-            binding.ivStatPlay.isVisible = viewCount != null
-            binding.tvView.isVisible = viewCount != null
+            // Reserve the author row for the view count. Narrow player shelves keep the overlay.
+            val inlineCount = !compact && showStats && showSubtitleRow && viewCount != null
+            binding.llStats.isVisible = showStats && (!inlineCount || danmakuCount != null)
+            binding.llStats.alpha = if (compact || binding.root.hasFocus()) 1f else 0f
+            binding.ivStatPlay.isVisible = !inlineCount && viewCount != null
+            binding.tvView.isVisible = !inlineCount && viewCount != null
             binding.ivStatDanmaku.isVisible = danmakuCount != null
             binding.tvDanmaku.isVisible = danmakuCount != null
-            viewCount?.let { binding.tvView.text = Format.count(it) }
+            val count = viewCount?.let { Format.count(it) }
+            binding.tvView.text = if (inlineCount) null else count
+            val plays = if (inlineCount) {
+                binding.root.context.getString(R.string.video_card_views, count)
+            } else {
+                null
+            }
+            binding.llSubtitle.setStats(plays, pubDateText)
             danmakuCount?.let { binding.tvDanmaku.text = Format.count(it) }
 
             val accessBadgeText = item.accessBadgeText?.trim()?.takeIf { it.isNotBlank() }
             binding.tvChargeBadge.isVisible = accessBadgeText != null || item.isChargingArc
+            if (accessBadgeText != null || binding.tvChargeBadge.backgroundTintList != null) {
+                binding.tvChargeBadge.backgroundTintList =
+                    pgcAccessBadgeColorOf(accessBadgeText)?.let { ColorStateList.valueOf(it) }
+            }
             binding.tvChargeBadge.text =
                 accessBadgeText
                     ?: if (item.isChargingArc) {
@@ -350,7 +400,6 @@ class VideoCardAdapter(
                     }
             ImageLoader.loadInto(binding.ivCover, ImageUrl.cover(item.coverUrl))
 
-            applyOverlayTranslations()
             bindActionOverlay(
                 item = item,
                 overlayUi = overlayUi,
@@ -379,6 +428,7 @@ class VideoCardAdapter(
 
             binding.root.onFocusChangeListener =
                 View.OnFocusChangeListener { _, hasFocus ->
+                    if (!compact) binding.llStats.alpha = if (hasFocus) 1f else 0f
                     if (!hasFocus) {
                         binding.root.post {
                             if (bindingAdapterPosition != RecyclerView.NO_POSITION && !binding.root.hasFocus()) {
@@ -413,47 +463,6 @@ class VideoCardAdapter(
             }
         }
 
-        private fun applyOverlayTranslations() {
-            val res = binding.root.resources
-            val textMargin = res.getDimensionPixelSize(R.dimen.video_card_text_margin)
-            val padH = res.getDimensionPixelSize(R.dimen.video_card_duration_padding_h)
-            val padV = res.getDimensionPixelSize(R.dimen.video_card_duration_padding_v)
-
-            // "Closer to the left edge by 50%": the visible inset is (margin + inner padding),
-            // so shift left by 50% of that total inset (more noticeable than margin-only).
-            val insetX = textMargin + padH
-            val shiftX = -insetX * 0.5f
-            binding.llStats.translationX = shiftX
-            binding.tvProgressLeft.translationX = shiftX
-            binding.tvDuration.translationX = shiftX
-            binding.tvProgressTime.translationX = shiftX
-
-            // "Move down 20%": apply 20% of overlay height (and a tiny baseline from margin)
-            // so the change is visible across different UI scales.
-            fun applyShiftY() {
-                val overlayH =
-                    maxOf(
-                        maxOf(binding.llStats.height, binding.tvDuration.height),
-                        maxOf(binding.tvProgressLeft.height, binding.tvProgressTime.height),
-                    )
-                val shiftY = (textMargin + padV) * 0.2f + overlayH * 0.2f
-                binding.llStats.translationY = shiftY
-                binding.tvProgressLeft.translationY = shiftY
-                binding.tvDuration.translationY = shiftY
-                binding.tvProgressTime.translationY = shiftY
-            }
-
-            if (binding.llStats.height > 0 ||
-                binding.tvDuration.height > 0 ||
-                binding.tvProgressLeft.height > 0 ||
-                binding.tvProgressTime.height > 0
-            ) {
-                applyShiftY()
-            } else {
-                binding.root.post { applyShiftY() }
-            }
-        }
-
         private fun bindActionOverlay(
             item: VideoCard,
             overlayUi: ActionOverlayUi?,
@@ -467,7 +476,7 @@ class VideoCardAdapter(
                 binding.tvDuration.isVisible = false
                 binding.tvProgressLeft.isVisible = false
                 binding.tvProgressTime.isVisible = false
-                binding.progressWatch.isVisible = false
+                binding.progressWatch.isInvisible = true
                 binding.tvCoverLeftBottom.isVisible = false
             }
 

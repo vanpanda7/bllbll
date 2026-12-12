@@ -2081,6 +2081,7 @@ class PlayerActivity : BaseActivity() {
 
     private fun initControls(engine: BlblPlayerEngine) {
         initTouchGestures()
+        initQuickSettings()
 
         binding.btnAdvanced.setOnClickListener {
             toggleSettingsPanel()

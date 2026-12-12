@@ -73,6 +73,20 @@ class CookieStore(
         return store.values.flatten().firstOrNull { it.name == name && it.expiresAt >= now }
     }
 
+    fun upsertGaiaVtokenCookie(token: String) {
+        val expiresAt = System.currentTimeMillis() + 12 * 60 * 60 * 1000L
+        val cookie =
+            Cookie.Builder()
+                .name("x-bili-gaia-vtoken")
+                .value(token)
+                .domain("bilibili.com")
+                .path("/")
+                .expiresAt(expiresAt)
+                .secure()
+                .build()
+        upsert(cookie)
+    }
+
     fun upsert(cookie: Cookie) {
         val key = cookie.domain
         val list = (store[key] ?: mutableListOf()).toMutableList()

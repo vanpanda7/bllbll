@@ -23,6 +23,7 @@ class SearchSuggestAdapter(
     }
 
     fun submit(list: List<SearchSuggestionItem>) {
+        if (items == list) return
         items.clear()
         items.addAll(list)
         notifyDataSetChanged()

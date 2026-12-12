@@ -6,14 +6,32 @@
     android:background="?attr/blblPageBackdrop"
     android:orientation="vertical">
 
-    <blbl.cat3399.core.ui.UserScaleTabLayout
-        android:id="@+id/tab_type"
-        style="@style/Widget.Blbl.TabLayout"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="12dp"
-        android:background="@android:color/transparent"
-        android:focusable="false" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <blbl.cat3399.core.ui.UserScaleTabLayout
+            android:id="@+id/tab_type"
+            style="@style/Widget.Blbl.TabLayout"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:focusable="false" />
+
+        <TextClock
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="18dp"
+            android:format12Hour="HH:mm"
+            android:format24Hour="HH:mm"
+            android:includeFontPadding="false"
+            android:textColor="?attr/blblOnPageBackdrop"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <HorizontalScrollView
         android:id="@+id/filter_scroll"
@@ -29,7 +47,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:paddingHorizontal="8dp" />
+            android:paddingHorizontal="12dp" />
     </HorizontalScrollView>
 
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout

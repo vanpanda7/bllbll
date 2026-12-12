@@ -3,6 +3,7 @@ package blbl.cat3399.core.prefs
 import android.content.Context
 import android.content.res.Configuration
 import android.provider.Settings
+import blbl.cat3399.BuildConfig
 import blbl.cat3399.core.api.SponsorBlockCategories
 import blbl.cat3399.core.tv.isTvDevice
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -68,11 +69,16 @@ class AppPrefs(context: Context) {
 
     var themePreset: String
         get() {
-            return normalizeThemePreset(prefs.getString(KEY_THEME_PRESET, THEME_PRESET_DEFAULT))
+            val fallback = if (BuildConfig.STANDALONE_TV) THEME_PRESET_MINT else THEME_PRESET_DEFAULT
+            return normalizeThemePreset(prefs.getString(KEY_THEME_PRESET, fallback))
         }
         set(value) {
             prefs.edit().putString(KEY_THEME_PRESET, normalizeThemePreset(value)).apply()
         }
+
+    var backdropTransparency: Int
+        get() = prefs.getInt(KEY_BACKDROP_TRANSPARENCY, 75).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_BACKDROP_TRANSPARENCY, value.coerceIn(0, 100)).apply()
 
     var startupPage: String
         get() = prefs.getString(KEY_STARTUP_PAGE, STARTUP_PAGE_HOME)?.trim()?.takeIf { it.isNotBlank() } ?: STARTUP_PAGE_HOME
@@ -1104,6 +1110,7 @@ class AppPrefs(context: Context) {
         const val UI_SCALE_FACTOR_DEFAULT = 1.00f
 
         const val THEME_PRESET_DEFAULT = "default"
+        const val THEME_PRESET_MINT = "mint"
         const val THEME_PRESET_TV_PINK = "tv_pink"
         const val THEME_PRESET_TV_PINK_ILLUSTRATION = "tv_pink_illustration"
 
@@ -1137,6 +1144,7 @@ class AppPrefs(context: Context) {
         private const val KEY_SIDEBAR_SIZE = "sidebar_size"
         private const val KEY_UI_SCALE_FACTOR = "ui_scale_factor"
         private const val KEY_THEME_PRESET = "theme_preset"
+        private const val KEY_BACKDROP_TRANSPARENCY = "backdrop_transparency"
         private const val KEY_STARTUP_PAGE = "startup_page"
         private const val KEY_CUSTOM_PAGE_CONFIG = "custom_page_config"
         private const val KEY_MAIN_HOME_VISIBLE_TABS = "main_home_visible_tabs"
@@ -1480,6 +1488,7 @@ class AppPrefs(context: Context) {
 
         fun normalizeThemePreset(value: String?): String {
             return when (value?.trim()) {
+                THEME_PRESET_MINT -> THEME_PRESET_MINT
                 THEME_PRESET_TV_PINK -> THEME_PRESET_TV_PINK
                 THEME_PRESET_TV_PINK_ILLUSTRATION -> THEME_PRESET_TV_PINK_ILLUSTRATION
                 else -> THEME_PRESET_DEFAULT

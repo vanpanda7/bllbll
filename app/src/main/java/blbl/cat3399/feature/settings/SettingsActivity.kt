@@ -4,16 +4,19 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import blbl.cat3399.core.io.DocumentPickerContract
 import blbl.cat3399.core.net.BiliClient
+import blbl.cat3399.core.theme.UserBackdrop
 import blbl.cat3399.core.ui.BaseActivity
 import blbl.cat3399.core.ui.FocusTreeUtils
 import blbl.cat3399.core.ui.cloneInUserScale
 import blbl.cat3399.core.ui.Immersive
 import blbl.cat3399.core.ui.popup.PopupHost
 import blbl.cat3399.databinding.ActivitySettingsBinding
+import kotlinx.coroutines.launch
 
 class SettingsActivity : BaseActivity() {
     private lateinit var binding: ActivitySettingsBinding
@@ -42,6 +45,18 @@ class SettingsActivity : BaseActivity() {
             interactionHandler.onImportConfigSelected(result)
         }
 
+    private val backdrop = BackdropSettings(this) { presenceChanged ->
+        if (presenceChanged) {
+            // Cached fragments need the new page backgrounds when the image is enabled or removed.
+            interactionHandler.restartToMain()
+        } else {
+            lifecycleScope.launch { UserBackdrop.display(binding.pageWallpaper) }
+            renderer.refreshSection(SettingId.Backdrop)
+        }
+    }
+
+    internal fun showBackdropSettings() = backdrop.show()
+
     private val sections =
         listOf(
             "通用设置",
@@ -57,6 +72,7 @@ class SettingsActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater.cloneInUserScale(this))
         setContentView(binding.root)
+        lifecycleScope.launch { UserBackdrop.display(binding.pageWallpaper) }
         Immersive.apply(this, BiliClient.prefs.fullscreenEnabled)
 
         interactionHandler =

@@ -10,7 +10,21 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal class SearchVerificationRequired(val voucher: String) : java.io.IOException("Search requires verification")
+
 internal object SearchApi {
+    private fun searchResults(data: JSONObject): JSONArray {
+        val results = data.optJSONArray("result")
+        checkVerification(results?.length() ?: 0, data.optString("v_voucher", ""))
+        return results ?: JSONArray()
+    }
+
+    internal fun checkVerification(count: Int, voucher: String) {
+        if (count == 0 && voucher.isNotBlank()) throw SearchVerificationRequired(voucher.trim())
+    }
+
+    private val htmlTags = Regex("<[^>]*>")
+
     internal interface JsonObj {
         fun optString(name: String, fallback: String): String
 
@@ -184,7 +198,7 @@ internal object SearchApi {
             throw BiliApiException(apiCode = code, apiMessage = msg)
         }
         val data = json.optJSONObject("data") ?: JSONObject()
-        val result = data.optJSONArray("result") ?: JSONArray()
+        val result = searchResults(data)
         val p = data.optInt("page", page)
         val pages = data.optInt("numPages", 0)
         val total = data.optInt("numResults", 0)
@@ -237,7 +251,7 @@ internal object SearchApi {
             throw BiliApiException(apiCode = code, apiMessage = msg)
         }
         val data = json.optJSONObject("data") ?: JSONObject()
-        val result = data.optJSONArray("result") ?: JSONArray()
+        val result = searchResults(data)
         val p = data.optInt("page", page)
         val pages = data.optInt("numPages", 0)
         val total = data.optInt("numResults", 0)
@@ -305,7 +319,7 @@ internal object SearchApi {
             throw BiliApiException(apiCode = code, apiMessage = msg)
         }
         val data = json.optJSONObject("data") ?: JSONObject()
-        val result = data.optJSONArray("result") ?: JSONArray()
+        val result = searchResults(data)
         val p = data.optInt("page", page)
         val pages = data.optInt("numPages", 0)
         val total = data.optInt("numResults", 0)
@@ -345,7 +359,7 @@ internal object SearchApi {
             throw BiliApiException(apiCode = code, apiMessage = msg)
         }
         val data = json.optJSONObject("data") ?: JSONObject()
-        val result = data.optJSONArray("result") ?: JSONArray()
+        val result = searchResults(data)
         val p = data.optInt("page", page)
         val pages = data.optInt("numPages", 0)
         val total = data.optInt("numResults", 0)
@@ -496,7 +510,7 @@ internal object SearchApi {
 
     private fun stripHtmlTags(s: String): String {
         if (s.indexOf('<') < 0) return s
-        return s.replace(Regex("<[^>]*>"), "")
+        return s.replace(htmlTags, "")
     }
 
     private suspend fun ensureSearchCookies(force: Boolean = false) {
