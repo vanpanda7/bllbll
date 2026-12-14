@@ -22,12 +22,14 @@
         android:layout_height="wrap_content"
         android:duplicateParentState="true">
 
+        <!-- On narrow cards, leave room for both badge rows above the overlapping title. -->
         <ImageView
             android:id="@+id/iv_cover"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:scaleType="centerCrop"
             app:layout_constraintDimensionRatio="H,16:9"
+            app:layout_constraintHeight_min="106dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
@@ -92,10 +94,11 @@
             android:id="@+id/tv_charge_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_margin="@dimen/video_card_text_margin"
+            android:layout_marginTop="@dimen/video_card_text_margin"
+            android:layout_marginEnd="8dp"
             android:background="@drawable/bg_pgc_access_badge"
             android:gravity="center"
-            android:paddingHorizontal="@dimen/video_card_duration_padding_h"
+            android:paddingHorizontal="6dp"
             android:paddingVertical="@dimen/video_card_duration_padding_v"
             android:text="@string/badge_charging"
             android:textColor="@android:color/white"
@@ -134,70 +137,39 @@
             app:layout_constraintBottom_toTopOf="@id/tv_title"
             app:layout_constraintEnd_toEndOf="parent" />
 
-        <LinearLayout
-            android:id="@+id/ll_stats"
+        <include
+            android:id="@+id/play_count"
+            layout="@layout/view_video_play_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="@dimen/video_card_caption_inset"
-            android:layout_marginBottom="4dp"
-            android:background="@drawable/bg_video_card_stamp"
-            android:orientation="horizontal"
-            android:paddingHorizontal="@dimen/video_card_duration_padding_h"
-            android:paddingVertical="@dimen/video_card_duration_padding_v"
-            app:layout_constraintBottom_toTopOf="@id/tv_title"
-            app:layout_constraintStart_toStartOf="parent">
-
-            <ImageView
-                android:id="@+id/iv_stat_play"
-                android:layout_width="@dimen/video_card_stat_icon_size"
-                android:layout_height="@dimen/video_card_stat_icon_size"
-                android:layout_gravity="center_vertical"
-                android:contentDescription="@string/app_name"
-                android:src="@drawable/ic_stat_play" />
-
-            <TextView
-                android:id="@+id/tv_view"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:textColor="@color/blbl_text_on_media"
-                android:textSize="@dimen/video_card_stat_text_size" />
-
-            <ImageView
-                android:id="@+id/iv_stat_danmaku"
-                android:layout_width="@dimen/video_card_stat_icon_size"
-                android:layout_height="@dimen/video_card_stat_icon_size"
-                android:layout_gravity="center_vertical"
-                android:contentDescription="@string/app_name"
-                android:src="@drawable/ic_stat_danmaku" />
-
-            <TextView
-                android:id="@+id/tv_danmaku"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:textColor="@color/blbl_text_on_media"
-                android:textSize="@dimen/video_card_stat_text_size" />
-
-        </LinearLayout>
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="@dimen/video_card_text_margin"
+            android:layout_marginEnd="4dp"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintEnd_toStartOf="@id/tv_charge_badge"
+            app:layout_constraintHorizontal_bias="0"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
         <LinearLayout
             android:id="@+id/ll_actions"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
             android:layout_marginHorizontal="@dimen/video_card_action_group_margin_h"
+            android:layout_marginVertical="2dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone"
             app:layout_constraintBottom_toTopOf="@id/tv_title"
             app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintHeight_max="@dimen/video_card_action_button_height"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            app:layout_constraintTop_toBottomOf="@id/play_count">
 
             <FrameLayout
                 android:id="@+id/btn_action_watch_later"
                 android:layout_width="0dp"
-                android:layout_height="@dimen/video_card_action_button_height"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="@drawable/bg_video_card_action_button"
                 android:clickable="true"
@@ -207,7 +179,8 @@
                 <ImageView
                     android:id="@+id/iv_action_watch_later"
                     android:layout_width="@dimen/video_card_action_icon_watch_later_size"
-                    android:layout_height="@dimen/video_card_action_icon_watch_later_size"
+                    android:layout_height="wrap_content"
+                    android:adjustViewBounds="true"
                     android:layout_gravity="center"
                     android:contentDescription="@string/video_card_action_watch_later"
                     android:src="@drawable/ic_video_card_watch_later"
@@ -217,7 +190,7 @@
             <FrameLayout
                 android:id="@+id/btn_action_detail"
                 android:layout_width="0dp"
-                android:layout_height="@dimen/video_card_action_button_height"
+                android:layout_height="match_parent"
                 android:layout_marginStart="@dimen/video_card_action_gap"
                 android:layout_weight="1"
                 android:background="@drawable/bg_video_card_action_button"
@@ -228,7 +201,8 @@
                 <ImageView
                     android:id="@+id/iv_action_detail"
                     android:layout_width="@dimen/video_card_action_icon_detail_size"
-                    android:layout_height="@dimen/video_card_action_icon_detail_size"
+                    android:layout_height="wrap_content"
+                    android:adjustViewBounds="true"
                     android:layout_gravity="center"
                     android:contentDescription="@string/video_card_action_open_detail"
                     android:src="@drawable/ic_player_detail"
@@ -238,7 +212,7 @@
             <FrameLayout
                 android:id="@+id/btn_action_up"
                 android:layout_width="0dp"
-                android:layout_height="@dimen/video_card_action_button_height"
+                android:layout_height="match_parent"
                 android:layout_marginStart="@dimen/video_card_action_gap"
                 android:layout_weight="1"
                 android:background="@drawable/bg_video_card_action_button"
@@ -249,7 +223,8 @@
                 <ImageView
                     android:id="@+id/iv_action_up"
                     android:layout_width="@dimen/video_card_action_icon_up_size"
-                    android:layout_height="@dimen/video_card_action_icon_up_size"
+                    android:layout_height="wrap_content"
+                    android:adjustViewBounds="true"
                     android:layout_gravity="center"
                     android:contentDescription="@string/video_card_action_open_up"
                     android:src="@drawable/ic_player_up"
@@ -259,7 +234,7 @@
             <FrameLayout
                 android:id="@+id/btn_action_dismiss"
                 android:layout_width="0dp"
-                android:layout_height="@dimen/video_card_action_button_height"
+                android:layout_height="match_parent"
                 android:layout_marginStart="@dimen/video_card_action_gap"
                 android:layout_weight="1"
                 android:background="@drawable/bg_video_card_action_button"
@@ -270,7 +245,8 @@
                 <ImageView
                     android:id="@+id/iv_action_dismiss"
                     android:layout_width="@dimen/video_card_action_icon_dismiss_size"
-                    android:layout_height="@dimen/video_card_action_icon_dismiss_size"
+                    android:layout_height="wrap_content"
+                    android:adjustViewBounds="true"
                     android:layout_gravity="center"
                     android:contentDescription="@string/video_card_action_not_interested"
                     android:src="@drawable/ic_video_card_delete"
@@ -296,7 +272,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/iv_cover" />
 
-        <blbl.cat3399.feature.video.VideoCardMetadataRow
+        <LinearLayout
             android:id="@+id/ll_subtitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -328,7 +304,7 @@
                 android:maxLines="1"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="@dimen/video_card_subtitle_text_size" />
-        </blbl.cat3399.feature.video.VideoCardMetadataRow>
+        </LinearLayout>
 
         <!-- Keep the same baseline with and without watch progress. -->
         <ProgressBar

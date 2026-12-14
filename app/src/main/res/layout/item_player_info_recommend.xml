@@ -20,14 +20,26 @@
         android:orientation="horizontal"
         android:padding="@dimen/player_info_recommend_item_padding">
 
-        <com.google.android.material.imageview.ShapeableImageView
-            android:id="@+id/iv_cover"
-            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Blbl.ShelfCover"
+        <FrameLayout
             android:layout_width="@dimen/player_info_recommend_cover_width"
-            android:layout_height="@dimen/player_info_recommend_cover_height"
-            android:adjustViewBounds="true"
-            android:contentDescription="@string/app_name"
-            android:scaleType="centerCrop" />
+            android:layout_height="@dimen/player_info_recommend_cover_height">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/iv_cover"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Blbl.ShelfCover" />
+
+            <include
+                android:id="@+id/play_count"
+                layout="@layout/view_video_play_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="5dp" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"
@@ -55,47 +67,6 @@
                 android:maxLines="1"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="13sp" />
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:id="@+id/iv_view_icon"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:contentDescription="@string/app_name"
-                    android:src="@drawable/ic_stat_play"
-                    app:tint="?android:attr/textColorSecondary" />
-
-                <TextView
-                    android:id="@+id/tv_view"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
-
-                <ImageView
-                    android:id="@+id/iv_danmaku_icon"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:layout_marginStart="10dp"
-                    android:contentDescription="@string/app_name"
-                    android:src="@drawable/ic_stat_danmaku"
-                    app:tint="?android:attr/textColorSecondary" />
-
-                <TextView
-                    android:id="@+id/tv_danmaku"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

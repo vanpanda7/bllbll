@@ -2,14 +2,13 @@ package blbl.cat3399.feature.player
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import blbl.cat3399.core.image.ImageLoader
 import blbl.cat3399.core.image.ImageUrl
 import blbl.cat3399.core.model.VideoCard
 import blbl.cat3399.core.ui.cloneInUserScale
-import blbl.cat3399.core.util.Format
 import blbl.cat3399.databinding.ItemPlayerInfoRecommendBinding
+import blbl.cat3399.feature.video.bindPlayCount
 
 internal class PlayerInfoRecommendAdapter(
     private val onClick: (VideoCard, Int) -> Unit,
@@ -54,12 +53,7 @@ internal class PlayerInfoRecommendAdapter(
         ) {
             binding.tvTitle.text = item.title
             binding.tvOwner.text = item.ownerName.ifBlank { "UP 主" }
-            binding.ivViewIcon.isVisible = item.view != null
-            binding.tvView.isVisible = item.view != null
-            binding.ivDanmakuIcon.isVisible = item.danmaku != null
-            binding.tvDanmaku.isVisible = item.danmaku != null
-            binding.tvView.text = Format.count(item.view)
-            binding.tvDanmaku.text = Format.count(item.danmaku)
+            binding.playCount.bindPlayCount(item.view)
             ImageLoader.loadInto(binding.ivCover, ImageUrl.cover(item.coverUrl))
 
             binding.root.setOnClickListener {

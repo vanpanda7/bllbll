@@ -131,7 +131,6 @@ class VideoCardAdapter(
         }
         return Vh(
             binding = binding,
-            compact = compact,
             fixedItemWidthDimenRes = fixedItemWidthDimenRes,
             fixedItemMarginDimenRes = fixedItemMarginDimenRes,
             onItemClick = ::handleItemClick,
@@ -307,7 +306,6 @@ class VideoCardAdapter(
 
     class Vh(
         private val binding: ItemVideoCardBinding,
-        private val compact: Boolean,
         private val fixedItemWidthDimenRes: Int?,
         private val fixedItemMarginDimenRes: Int?,
         private val onItemClick: (VideoCard, Int, Boolean) -> Unit,
@@ -355,6 +353,8 @@ class VideoCardAdapter(
             binding.tvSubtitle.text = subtitleText
             val pubDateText = item.pubDate?.let { Format.pubDateText(it) }.orEmpty()
             val showSubtitleRow = !isEpisodeStyleCard && (subtitleText.isNotBlank() || pubDateText.isNotBlank())
+            binding.tvPubdate.text = pubDateText
+            binding.tvPubdate.isVisible = pubDateText.isNotBlank()
             binding.llSubtitle.isVisible = showSubtitleRow
             binding.tvSubtitle.isVisible = showSubtitleRow && subtitleText.isNotBlank()
 
@@ -364,26 +364,7 @@ class VideoCardAdapter(
                 binding.tvDuration.text = Format.duration(item.durationSec)
             }
 
-            val viewCount = item.view?.takeIf { it > 0 }
-            val danmakuCount = item.danmaku?.takeIf { it > 0 }
-            val showStats = !isEpisodeStyleCard && watchProgressUi == null && (viewCount != null || danmakuCount != null)
-            // Reserve the author row for the view count. Narrow player shelves keep the overlay.
-            val inlineCount = !compact && showStats && showSubtitleRow && viewCount != null
-            binding.llStats.isVisible = showStats && (!inlineCount || danmakuCount != null)
-            binding.llStats.alpha = if (compact || binding.root.hasFocus()) 1f else 0f
-            binding.ivStatPlay.isVisible = !inlineCount && viewCount != null
-            binding.tvView.isVisible = !inlineCount && viewCount != null
-            binding.ivStatDanmaku.isVisible = danmakuCount != null
-            binding.tvDanmaku.isVisible = danmakuCount != null
-            val count = viewCount?.let { Format.count(it) }
-            binding.tvView.text = if (inlineCount) null else count
-            val plays = if (inlineCount) {
-                binding.root.context.getString(R.string.video_card_views, count)
-            } else {
-                null
-            }
-            binding.llSubtitle.setStats(plays, pubDateText)
-            danmakuCount?.let { binding.tvDanmaku.text = Format.count(it) }
+            binding.playCount.bindPlayCount(item.view)
 
             val accessBadgeText = item.accessBadgeText?.trim()?.takeIf { it.isNotBlank() }
             binding.tvChargeBadge.isVisible = accessBadgeText != null || item.isChargingArc
@@ -428,7 +409,6 @@ class VideoCardAdapter(
 
             binding.root.onFocusChangeListener =
                 View.OnFocusChangeListener { _, hasFocus ->
-                    if (!compact) binding.llStats.alpha = if (hasFocus) 1f else 0f
                     if (!hasFocus) {
                         binding.root.post {
                             if (bindingAdapterPosition != RecyclerView.NO_POSITION && !binding.root.hasFocus()) {
@@ -472,7 +452,6 @@ class VideoCardAdapter(
             binding.vActionScrim.isVisible = isExpanded
             binding.llActions.isVisible = isExpanded
             if (isExpanded) {
-                binding.llStats.isVisible = false
                 binding.tvDuration.isVisible = false
                 binding.tvProgressLeft.isVisible = false
                 binding.tvProgressTime.isVisible = false

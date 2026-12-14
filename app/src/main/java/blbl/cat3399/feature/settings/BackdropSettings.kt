@@ -5,10 +5,12 @@ import android.graphics.Bitmap
 import android.view.LayoutInflater
 import android.widget.SeekBar
 import androidx.lifecycle.lifecycleScope
+import blbl.cat3399.BuildConfig
 import blbl.cat3399.core.io.DocumentPickerContract
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.theme.BackdropSizing
 import blbl.cat3399.core.theme.UserBackdrop
+import blbl.cat3399.core.tv.isTvDevice
 import blbl.cat3399.core.ui.AppToast
 import blbl.cat3399.core.ui.popup.AppPopup
 import blbl.cat3399.core.ui.popup.PopupAction
@@ -29,6 +31,9 @@ internal class BackdropSettings(
             is DocumentPickerContract.Result.Selected -> read { UserBackdrop.readSelection(activity, result.uri) }
             else -> AppToast.show(activity, "无法打开图片，请重新选择")
         }
+    }
+    private val tvPicker = TvBackdropPicker(activity, ::openSystemPicker) { uri, returnToGrid ->
+        read(returnToGrid = returnToGrid) { UserBackdrop.readSelection(activity, uri) }
     }
 
     fun show() {
@@ -55,6 +60,10 @@ internal class BackdropSettings(
     }
 
     private fun chooseImage() {
+        if (BuildConfig.STANDALONE_TV || activity.isTvDevice()) tvPicker.open() else openSystemPicker()
+    }
+
+    private fun openSystemPicker() {
         for (action in DocumentPickerContract.OpenAction.entries) {
             try {
                 picker.launch(DocumentPickerContract.Request.Open(action, listOf("image/*")))
@@ -68,8 +77,13 @@ internal class BackdropSettings(
         AppPopup.message(activity, "无法选择图片", "请安装支持选择图片的文件管理器，再从本机或 U 盘选择。")
     }
 
-    private fun read(replacing: Boolean = true, source: suspend () -> Bitmap?) {
-        work = activity.lifecycleScope.launch {
+    private fun read(
+        replacing: Boolean = true,
+        returnToGrid: (() -> Unit)? = null,
+        source: suspend () -> Bitmap?,
+    ): Job {
+        work?.takeIf { it.isActive }?.let { return it }
+        return activity.lifecycleScope.launch {
             val image = try {
                 source()
             } catch (e: CancellationException) {
@@ -80,18 +94,19 @@ internal class BackdropSettings(
                 null
             }
             if (image == null) AppToast.show(activity, "无法读取背景图，请更换图片")
-            else preview(image, replacing)
-        }
+            else preview(image, replacing, returnToGrid)
+        }.also { work = it }
     }
 
-    private fun preview(bitmap: Bitmap, replacing: Boolean) {
+    private fun preview(bitmap: Bitmap, replacing: Boolean, returnToGrid: (() -> Unit)?) {
         var percent = BiliClient.prefs.backdropTransparency
         AppPopup.custom(
             context = activity,
             title = "背景图预览",
             autoFocus = false,
+            onBackPressed = returnToGrid?.let { reopen -> { reopen(); true } },
             actions = listOf(
-                PopupAction(PopupActionRole.NEGATIVE, "取消"),
+                PopupAction(PopupActionRole.NEGATIVE, if (returnToGrid == null) "取消" else "重新选择", onClick = returnToGrid),
                 PopupAction(PopupActionRole.POSITIVE, "保存") { save(bitmap, percent, replacing) },
             ),
         ) { context ->
