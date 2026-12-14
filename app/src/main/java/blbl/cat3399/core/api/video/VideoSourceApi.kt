@@ -4,11 +4,14 @@ import blbl.cat3399.core.api.ApiSourceSelector
 import blbl.cat3399.core.api.BiliApiCapability
 import blbl.cat3399.core.api.BiliApiSource
 import blbl.cat3399.core.api.BiliApiSourceProvider
+import blbl.cat3399.core.api.BiliApiException
 import blbl.cat3399.core.model.VideoCard
 import blbl.cat3399.core.model.VideoTag
-import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.api.video.app.AppVideoApi
 import blbl.cat3399.core.api.video.web.WebVideoApi
+import blbl.cat3399.core.log.AppLog
+import blbl.cat3399.core.net.BiliClient
+import kotlinx.coroutines.CancellationException
 
 data class VideoRecommendRequest(
     val freshIdx: Int = 1,
@@ -223,7 +226,7 @@ internal interface VideoSourceApi : BiliApiSourceProvider {
 }
 
 internal class VideoApiSources(
-    providers: List<VideoSourceApi>,
+    private val providers: List<VideoSourceApi>,
     preferredSource: () -> BiliApiSource,
 ) {
     private val selector = ApiSourceSelector(providers = providers, preferredSource = preferredSource)
@@ -249,8 +252,28 @@ internal class VideoApiSources(
     suspend fun archiveRelated(request: ArchiveRelatedRequest): ArchiveRelatedPage =
         selector.providerFor(BiliApiCapability.VIDEO_ARCHIVE_RELATED).archiveRelated(request)
 
-    suspend fun playUrl(request: VideoPlayRequest): VideoPlayStream =
-        selector.providerFor(request.capability).playUrl(request)
+    suspend fun playUrl(request: VideoPlayRequest): VideoPlayStream {
+        val primary = selector.providerFor(request.capability)
+        return try {
+            primary.playUrl(request)
+        } catch (throwable: Throwable) {
+            if (throwable is CancellationException) throw throwable
+            val fallback =
+                if (primary.source == BiliApiSource.WEB && shouldFallbackToAppPgcPlayUrl(request, throwable)) {
+                    providers.firstOrNull {
+                        it.source == BiliApiSource.APP && it.supports(request.capability)
+                    }
+                } else {
+                    null
+                } ?: throw throwable
+            AppLog.w(
+                "VideoApi",
+                "PGC playurl fallback from=${primary.source.prefValue} to=${fallback.source.prefValue}",
+                throwable,
+            )
+            fallback.playUrl(request)
+        }
+    }
 
     suspend fun playerInfo(request: VideoPlayerInfoRequest): VideoPlayerInfo =
         selector.providerFor(BiliApiCapability.VIDEO_PLAYER_INFO).playerInfo(request)
@@ -277,6 +300,17 @@ internal class VideoApiSources(
                 VideoPlayKind.PGC -> BiliApiCapability.VIDEO_PLAY_URL_PGC
             }
 }
+
+internal fun shouldFallbackToAppPgcPlayUrl(
+    request: VideoPlayRequest,
+    throwable: Throwable,
+): Boolean =
+    request.kind == VideoPlayKind.PGC &&
+        request.epId?.let { it > 0L } == true &&
+        throwable is BiliApiException &&
+        throwable.apiCode == PGC_DEVICE_ENCRYPTION_LOW_CODE
+
+private const val PGC_DEVICE_ENCRYPTION_LOW_CODE = 6002007
 
 internal object VideoApiGateway {
     private val sources =

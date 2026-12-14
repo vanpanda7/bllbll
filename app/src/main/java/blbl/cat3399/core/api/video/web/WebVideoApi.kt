@@ -482,7 +482,6 @@ internal class WebVideoApi(
                 "fnval" to request.fnval.toString(),
                 "fourk" to "1",
                 "from_client" to "BROWSER",
-                "drm_tech_type" to "2",
             )
         if (request.tryLook) {
             params["try_look"] = "1"
